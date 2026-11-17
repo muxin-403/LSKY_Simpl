@@ -191,6 +191,27 @@ class Utils
      * @param  int|float  $size  字节b
      * @return string
      */
+    /** Render a switchable size without changing the API's numeric KB contract. */
+    public static function sizeDisplay(int|float $bytes, bool $quota = false): string
+    {
+        $unlimited = $quota && $bytes === -1024.0 || $quota && $bytes === -1024;
+        $value = $unlimited ? -1024 : max(0, $bytes);
+        $text = $unlimited ? '无限制' : self::formatSize($value);
+        return '<span data-size-bytes="'.e((string) $value).'" data-size-quota="'.($quota ? '1' : '0').'">'.e($text).'</span>';
+    }
+
+    /** Validate KB quotas; preserve 0 as disabled and reserve -1 for unlimited. */
+    public static function capacityRule(): \Closure
+    {
+        return static function ($attribute, $value, $fail) {
+            if (! is_numeric($value) || ! is_finite((float) $value)
+                || ((float) $value < 0 && (float) $value !== -1.0)
+                || (float) $value > 9999999999999999) {
+                $fail('容量必须为非负数或选择无限制，且不超过支持范围');
+            }
+        };
+    }
+
     public static function formatSize(int|float $size): string
     {
         if ($size <= 0) {

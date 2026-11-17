@@ -27,7 +27,7 @@ class GroupRequest extends FormRequest
             'is_default' => 'boolean',
             'is_guest' => 'boolean',
             'configs' => 'required|array',
-            'configs.maximum_file_size' => 'required|numeric',
+            'configs.maximum_file_size' => ['required', 'numeric', \App\Utils::capacityRule()],
             'configs.concurrent_upload_num' => 'required|integer',
             'configs.limit_per_minute' => 'required|integer',
             'configs.limit_per_hour' => 'required|integer',

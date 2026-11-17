@@ -82,6 +82,8 @@
 </body>
 <!-- Scripts -->
 <script src="{{ asset('js/app.js') }}?v={{ \App\Utils::assetVersion('js/app.js') }}"></script>
+<script src="{{ asset('js/capacity-input.js') }}?v={{ \App\Utils::assetVersion('js/capacity-input.js') }}"></script>
+<script src="{{ asset('js/size-display.js') }}?v={{ \App\Utils::assetVersion('js/size-display.js') }}"></script>
 @include('common.notice')
 <script>
     // 开关组件默认值

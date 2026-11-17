@@ -114,7 +114,7 @@ return [
         GroupConfigKey::FileNamingRule => '{uniqid}',
         // fork：图片改为全局代理输出后，缓存从「加速」变成「远端存储的回源垫片」。
         // 默认关闭（0）—— 本地策略本来就直读磁盘，不值得再用 file 缓存存一份；
-        // 需要给 WebDAV/Cloudreve 提速时，在角色组里按需填秒数开启。
+        // 需要给 WebDAV 存储提速时，在角色组里按需填秒数开启。
         GroupConfigKey::ImageCacheTtl => 0,
     ],
     'user' => [

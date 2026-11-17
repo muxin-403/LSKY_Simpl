@@ -57,8 +57,7 @@
                             <div class="col-span-6 mb-4">
                                 <p class="bg-brand p-2 rounded text-sm text-white">
                                     <i class="fas fa-info-circle"></i> 图片统一由本站代理输出，<b>无需填写访问域名</b>。<br>
-                                    连接地址请写成以 <code>/</code> 结尾的 WebDAV 根地址，例如 <code>https://cloudreve.example.com/dav/</code>（少了结尾的斜杠会导致上传路径被截断、报 404）。<br>
-                                    接 Cloudreve 时：用户名填登录邮箱，密码填「WebDAV 账户」里系统生成的<b>专用密码</b>（不是网页登录密码），并确认该用户组已开启 WebDAV 权限。
+                                    连接地址请写成以 <code>/</code> 结尾的 WebDAV 根地址，例如 <code>https://example.com/dav/</code>（少了结尾的斜杠会导致上传路径被截断、报 404）。
                                 </p>
                             </div>
                             <div class="col-span-3 sm:col-span-2 mb-4">

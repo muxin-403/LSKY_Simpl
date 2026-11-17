@@ -138,10 +138,10 @@ RUN printf '%s\n' \
 # 改了不更新这行 md5 就构建失败。
 # 这几个文件以后只要被改动（哪怕手滑），构建就会红 —— md5 必须随改动同步更新。
 RUN printf '%s\n' \
-        '6ed66e9db08d5dc262d3c78b45d5881c  ./config/convention.php' \
+        '92c8adb680b2fa0228419d57899a9c3e  ./config/convention.php' \
         'c3d84e42370fea86239a8a076492a215  ./routes/web.php' \
         'c1ab546f3e7f5237c1d45435171858ce  ./routes/auth.php' \
-        '776486a9292a70559b74b8cc982288e2  ./app/Services/ImageService.php' \
+        'bfc4b2f41cfe738998e5edc578a3e499  ./app/Services/ImageService.php' \
     | md5sum -c -
 
 # 有意偏离上游的另一个文件：composer.lock。
@@ -184,7 +184,7 @@ RUN php -r "file_exists('.env') || copy('.env.example', '.env');" \
 RUN printf '%s\n' \
         '5cf4921912df67a6de657dee02284e65  ./public/js/context-js/context-js.js' \
         '5cf4921912df67a6de657dee02284e65  ./resources/js/context-js.js' \
-        'a6b7c1858d1a9dc8e7c65ae372f811e0  ./resources/views/user/images.blade.php' \
+        'f289d1755783ba3064df81532cb35419  ./resources/views/user/images.blade.php' \
     | md5sum -c - \
     && grep -q "assetVersion('js/context-js/context-js.js')" ./resources/views/user/images.blade.php \
     && grep -q 'isIOSWebKit' ./public/js/context-js/context-js.js \
@@ -256,7 +256,7 @@ RUN APP_SRC_MD5=$(LC_ALL=C find app config routes lang -type f -print0 2>/dev/nu
         "fork_sha=${FORK_SHA}" \
         "lsky_commit=${LSKY_COMMIT}" \
         "context_js_md5=5cf4921912df67a6de657dee02284e65" \
-        "images_blade_md5=a6b7c1858d1a9dc8e7c65ae372f811e0" \
+        "images_blade_md5=f289d1755783ba3064df81532cb35419" \
         "app_src_md5=${APP_SRC_MD5}" \
         "app_js_md5=${APP_JS_MD5}" \
         "app_css_md5=${APP_CSS_MD5}" \

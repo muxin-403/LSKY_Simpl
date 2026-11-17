@@ -28,13 +28,13 @@ use Throwable;
  *
  *     PROPFIND /dav/            → 404（几十秒后同样的请求变 207）
  *     MKCOL    /dav/probe/      → 409（重试一次变 201）
- *     PUT      /dav/a/b/c.jpg   → 201，父目录 a/b 由 Cloudreve 自动补齐
+ *     PUT      /dav/a/b/c.jpg   → 201，父目录 a/b 由服务端自动补齐
  *
  * 即：**服务端的目录类操作会间歇性抽风，写入本身一直是好的**。而 flysystem 把
  * 「能不能写」这件事错误地绑定到了「能不能建目录」上。
  *
  * ── 这个适配器做的事 ────────────────────────────────────────────────────────
- *  1. 直接 PUT，完全绕开 createParentDirFor()。Cloudreve / Nextcloud 这类服务端
+ *  1. 直接 PUT，完全绕开 createParentDirFor()。部分服务端
  *     会自己补齐父目录；本地磁盘策略本来也不需要预建目录。
  *  2. 只有 PUT 真的回 404/409（标准 WebDAV 的「父集合不存在」）时，才补一次 MKCOL
  *     再重试 —— 而且 **MKCOL 失败不算失败**，因为目标目录可能本来就存在，能否写成
@@ -152,8 +152,8 @@ class ResilientWebdavAdapter extends WebDAVAdapter
     }
 
     /**
-     * 逐级补建父目录。**建目录失败一律吞掉**：目标目录可能本来就在（Cloudreve 这类
-     * 服务端会自己补齐），成败只由紧接着那次 PUT 判定 —— 这正是要从上游「MKCOL 一失败
+     * 逐级补建父目录。**建目录失败一律吞掉**：目标目录可能本来就存在，或已由
+     * 服务端自动补齐，成败只由紧接着那次 PUT 判定 —— 这正是要从上游「MKCOL 一失败
      * 就抛 UnableToCreateDirectory」里解放出来的那部分行为。
      */
     private function ensureParentDirectory(string $path): void

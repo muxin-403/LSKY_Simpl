@@ -48,7 +48,7 @@
                 <span class="ls-seg__tip"
                       style="left: min({{ round($item['start'], 4) }}%, max(0px, calc(100% - {{ $tipWidth }}px)))">
                     <span class="ls-seg__tip-name">{{ $segment['name'] }}</span>
-                    <span class="ls-seg__tip-num">{{ \App\Utils::formatSize($segment['kb'] * 1024) }} · {{ $segment['images'] }} 张</span>
+                    <span class="ls-seg__tip-num">{!! \App\Utils::sizeDisplay($segment['kb'] * 1024) !!} · {{ $segment['images'] }} 张</span>
                 </span>
             </div>
         @endforeach

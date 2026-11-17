@@ -20,7 +20,7 @@
                     </span>
                 </td>
                 <td class="px-6 py-4 whitespace-nowrap">{{ $strategy->images_count }}</td>
-                <td class="px-6 py-4 whitespace-nowrap">{{ \App\Utils::formatSize($strategy->images_sum_size * 1024) }}</td>
+                <td class="px-6 py-4 whitespace-nowrap">{!! \App\Utils::sizeDisplay($strategy->images_sum_size * 1024) !!}</td>
                 <td class="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-2">
                     <a href="{{ route('admin.strategy.edit', ['id' => $strategy->id]) }}" class="text-brand hover:opacity-80">编辑</a>
                     <a href="javascript:void(0)" data-operate="delete" class="text-danger hover:opacity-80">删除</a>

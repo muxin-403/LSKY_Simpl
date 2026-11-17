@@ -165,7 +165,7 @@ class Controller extends BaseController
 
         $headers = $this->imageHeaders($image);
 
-        // 条件请求：ETag 命中直接 304，省掉一次后端读取（Cloudreve 回源是实打实的开销）。
+        // 条件请求：ETag 命中直接 304，省掉一次后端读取，减少远端存储的回源开销。
         if ($request->headers->get('If-None-Match') === $headers['ETag']) {
             return response('', 304, ['ETag' => $headers['ETag'], 'Cache-Control' => $headers['Cache-Control']]);
         }

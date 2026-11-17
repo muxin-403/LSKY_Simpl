@@ -85,7 +85,8 @@ class ImageService
             throw new UploadException('不支持的文件类型');
         }
 
-        if ($file->getSize() / 1024 > $configs->get(GroupConfigKey::MaximumFileSize)) {
+        $maximumFileSizeKb = (float) $configs->get(GroupConfigKey::MaximumFileSize);
+        if ($maximumFileSizeKb !== -1.0 && $file->getSize() / 1024 > $maximumFileSizeKb) {
             throw new UploadException("图片大小超出限制");
         }
 
@@ -115,7 +116,7 @@ class ImageService
                 throw new UploadException('账号状态异常');
             }
 
-            if ($file->getSize() / 1024 + $user->images()->sum('size') > $user->capacity) {
+            if ((float) $user->capacity !== -1.0 && $file->getSize() / 1024 + $user->images()->sum('size') > $user->capacity) {
                 throw new UploadException('存储空间不足');
             }
 
@@ -283,7 +284,7 @@ class ImageService
             507 === $status
                 => '存储端容量已满（HTTP 507），请清理远端空间后重试',
             ! is_null($status) && $status >= 500
-                => "存储端异常（HTTP {$status}）：可能是远端存储离线或凭据失效，请检查 Cloudreve 侧状态",
+                => "存储端异常（HTTP {$status}）：可能是远端存储离线或凭据失效，请检查远端存储服务状态",
             $e instanceof UnableToCreateDirectory
                 => '存储端拒绝了创建目录的请求：请确认该 WebDAV 账户对目标目录有写权限（也可能是被限流，稍后重试）',
             default => '图片上传失败',
@@ -312,13 +313,12 @@ class ImageService
     }
 
     /**
-     * 构造 WebDAV 适配器。这里必须兜住三个坑，否则接 Cloudreve（或任何标准 WebDAV 服务）
+     * 构造 WebDAV 适配器。这里必须兜住三个坑，否则连接 WebDAV 服务
      * 都会「策略保存成功但图片传不上去」：
      *
      *  1. baseUri 必须以 `/` 结尾。Sabre 用 RFC 3986 的相对解析（Uri\resolve）把
      *     相对路径拼到基地址上，基地址不带尾斜杠时最后一段会被当成文件名丢掉 ——
      *     `https://host/dav` + `2026/10/a.jpg` 会变成 `https://host/2026/10/a.jpg`。
-     *     Cloudreve 官方给的地址正好是不带尾斜杠的 `https://域名/dav`。
      *  2. auth_type 为空时**不能**把 0 传进去。Sabre 用 `isset($settings['authType'])`
      *     判断，0 也满足 isset，于是 CURLOPT_HTTPAUTH = 0（等价匿名请求），必然 401；
      *     省略该键才会回退到 CURLAUTH_BASIC|CURLAUTH_DIGEST 自动协商。

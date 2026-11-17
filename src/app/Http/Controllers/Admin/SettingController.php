@@ -53,6 +53,15 @@ class SettingController extends Controller
             }
         }
 
+        if ($request->has('user_initial_capacity')) {
+            $validator = Validator::make($request->only('user_initial_capacity'), [
+                'user_initial_capacity' => ['required', 'numeric', Utils::capacityRule()],
+            ]);
+            if ($validator->fails()) {
+                return $this->fail($validator->errors()->first());
+            }
+        }
+
         foreach ($request->all() as $key => $value) {
             Config::query()->where('name', $key)->update(['value' => $value]);
         }

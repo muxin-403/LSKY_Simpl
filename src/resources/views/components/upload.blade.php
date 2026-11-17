@@ -4,7 +4,7 @@
     <div class="mb-4 p-4 ls-card">
         <h1 class="text-xl font-semibold text-ink mb-2">上传图片</h1>
         <p class="text-ink-3 text-[13.5px] leading-relaxed">
-            最大可上传 {{ \App\Utils::formatSize($_group->configs->get(\App\Enums\GroupConfigKey::MaximumFileSize) * 1024) }} 的图片，上传队列最多
+            最大可上传 {!! \App\Utils::sizeDisplay($_group->configs->get(\App\Enums\GroupConfigKey::MaximumFileSize) * 1024, true) !!} 的图片，上传队列最多
             {{ $_group->configs->get(\App\Enums\GroupConfigKey::ConcurrentUploadNum) }}
             张。本站已托管 {{ \App\Models\Image::query()->count() }} 张图片。
         </p>
@@ -209,7 +209,7 @@
                     toastr.warning(`不支持的图片格式 ${file.name}`);
                     return true;
                 }
-                if (file.size > maxSize) {
+                if (maxSize !== -1024 && file.size > maxSize) {
                     toastr.warning(`图片 ${file.name} 超出大小限制`);
                     return true;
                 }
@@ -223,7 +223,7 @@
                         .replace(/__id__/g, guid)
                         .replace(/__src__/g, blob)
                         .replace(/__name__/g, file.name.replace(/\$/g, '$$$$'))
-                        .replace(/__info__/g, utils.formatSize(file.size));
+                        .replace(/__info__/g, utils.sizeDisplay(file.size));
                     data.$preview = $previews.append(html).show().find(`[data-id="${guid}"]`);
                     queue[guid] = data;
                     syncQueueActions();

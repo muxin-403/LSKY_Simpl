@@ -16,7 +16,7 @@ class UserRequest extends FormRequest
         return [
             'group_id' => 'required',
             'name' => 'required|between:2,20',
-            'capacity' => 'required|numeric',
+            'capacity' => ['required', 'numeric', \App\Utils::capacityRule()],
             // 确认密码排在密码之前：它为 implicit 规则，先校验才能让空确认框
             // 命中 required_with 的提示，而不是先报 password.confirmed。
             'password_confirmation' => ['nullable', 'required_with:password'],

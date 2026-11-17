@@ -29,9 +29,8 @@
                             </div>
 
                             <div class="col-span-6">
-                                <label for="maximum_file_size" class="block text-sm font-medium text-ink"><span class="text-danger">*</span>最大文件大小(KB)</label>
-                                <x-input type="number" name="configs[maximum_file_size]" id="maximum_file_size" autocomplete="maximum_file_size" placeholder="请输入上传文件的最大限制，单位 KB" value="{{ $group->configs->get('maximum_file_size') }}" />
-                                <p class="mt-1.5 text-[13px] text-ink-3">填 0 表示不可上传</p>
+                                <label for="maximum_file_size" class="block text-sm font-medium text-ink"><span class="text-danger">*</span>最大文件大小</label>
+                                <x-capacity-input name="configs[maximum_file_size]" id="maximum_file_size" :value="$group->configs->get('maximum_file_size')" />
                             </div>
 
                             <div class="col-span-6 sm:col-span-3">

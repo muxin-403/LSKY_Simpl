@@ -52,8 +52,8 @@ class Strategy extends Model
     /**
      * WebDAV 认证方式。不再提供「Auto」：
      * 它的 option value 是空字符串，强转成 int 就是 0，而 Sabre 对 0 的处理是
-     * 「显式指定且什么都不做」（CURLOPT_HTTPAUTH = 0），等于匿名请求 —— 接 Cloudreve
-     * 这类必须 Basic 认证的服务会直接 401。默认落到 Basic 最贴合实际。
+     * 「显式指定且什么都不做」（CURLOPT_HTTPAUTH = 0），等于匿名请求 —— 连接
+     * 必须 Basic 认证的服务会直接 401。默认落到 Basic 最贴合实际。
      */
     const WEBDAV_AUTH_TYPES = [
         Client::AUTH_BASIC => 'Basic',

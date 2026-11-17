@@ -113,9 +113,9 @@
             {{-- 粗细与仪表盘统一（ls-segbar--thick = 8px）：走组件默认档 h-1.5（6px）时实测偏细 --}}
             <x-storage-segments :segments="$storage['segments']" :used-percent="$usedPercent" bar-class="ls-segbar--thick" />
             <p class="text-ink-3 text-[13.5px] truncate">
-                <span class="used">{{ \App\Utils::formatSize($storage['total'] * 1024) }}</span>
+                <span class="used">{!! \App\Utils::sizeDisplay($storage['total'] * 1024) !!}</span>
                 /
-                <span class="total">{{ \App\Utils::formatSize($capacityKb * 1024) }}</span>
+                <span class="total">{!! \App\Utils::sizeDisplay($capacityKb * 1024, true) !!}</span>
             </p>
         </div>
     </div>

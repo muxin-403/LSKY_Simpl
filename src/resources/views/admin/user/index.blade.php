@@ -24,8 +24,8 @@
                         {{ $user->group->name ?? '-' }}
                     </span>
                 </td>
-                <td class="px-6 py-4 whitespace-nowrap">{{ \App\Utils::formatSize($user->capacity * 1024) }}</td>
-                <td class="px-6 py-4 whitespace-nowrap">{{ \App\Utils::formatSize(($user->capacity - $user->images_sum_size) * 1024) }}</td>
+                <td class="px-6 py-4 whitespace-nowrap">{!! \App\Utils::sizeDisplay($user->capacity * 1024, true) !!}</td>
+                <td class="px-6 py-4 whitespace-nowrap">{!! \App\Utils::sizeDisplay($user->capacity == -1 ? -1024 : max(0, $user->capacity - $user->images_sum_size) * 1024, true) !!}</td>
                 <td class="px-6 py-4 whitespace-nowrap">{{ $user->image_num }}</td>
                 <td class="px-6 py-4 whitespace-nowrap">{{ $user->album_num }}</td>
                 <td class="px-6 py-4 whitespace-nowrap">{{ $user->status ? '正常' : '冻结' }}</td>
@@ -124,8 +124,8 @@
                     .replace(/__avatar__/g, user.avatar)
                     .replace(/__name__/g, user.name)
                     .replace(/__email__/g, user.email)
-                    .replace(/__capacity__/g, utils.formatSize(user.capacity * 1024))
-                    .replace(/__surplus_capacity__/g, utils.formatSize((user.capacity - user.images_sum_size) * 1024))
+                    .replace(/__capacity__/g, utils.sizeDisplay(user.capacity * 1024, true))
+                    .replace(/__surplus_capacity__/g, utils.sizeDisplay(Number(user.capacity) === -1 ? -1024 : Math.max(0, user.capacity - user.images_sum_size) * 1024, true))
                     .replace(/__image_num__/g, user.image_num)
                     .replace(/__album_num__/g, user.album_num)
                     .replace(/__registered_ip__/g, user.registered_ip || '-')

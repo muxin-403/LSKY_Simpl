@@ -56,7 +56,7 @@
                     <p class="text-ink-2 text-[13px] truncate">占用存储</p>
                 </div>
                 <p class="mt-3 text-ink text-[21px] font-semibold tabular-nums truncate">
-                    {{ \App\Utils::formatSize(\App\Models\Image::query()->sum('size') * 1024) }}
+                    {!! \App\Utils::sizeDisplay(\App\Models\Image::query()->sum('size') * 1024) !!}
                 </p>
             </div>
         </div>

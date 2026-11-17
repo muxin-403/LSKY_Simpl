@@ -3499,7 +3499,7 @@
                                 .replace(/__strategy_name__/g, escapeHtml(image.strategy ? image.strategy.name : '-').replace(/\$/g, '$$$$'))
                                 .replace(/__filename__/g, escapeHtml(String(image.filename)).replace(/\$/g, '$$$$'))
                                 .replace(/__origin_name__/g, escapeHtml(String(image.origin_name)).replace(/\$/g, '$$$$'))
-                                .replace(/__size__/g, utils.formatSize(image.size * 1024))
+                                .replace(/__size__/g, utils.sizeDisplay(image.size * 1024))
                                 .replace(/__mimetype__/g, image.mimetype)
                                 .replace(/__width__/g, image.width)
                                 .replace(/__height__/g, image.height)

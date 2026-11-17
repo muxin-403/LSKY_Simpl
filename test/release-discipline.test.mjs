@@ -243,7 +243,7 @@ section('WebDAV 写入路径（先 PUT、建目录只作兜底）');
     assert(adapterCode.includes("request('PUT'") && !adapterCode.includes('createParentDirFor'),
         '适配器直接发 PUT，不再依赖 createParentDirFor（PROPFIND + MKCOL 前置校验）');
     assert(ADAPTER.includes('404 === $status || 409 === $status') && ADAPTER.includes('ensureParentDirectory'),
-        '404/409 时才补建父目录（Cloudreve 会在 PUT 时自动补齐，标准 WebDAV 才需要 MKCOL）');
+        '404/409 时才补建父目录（支持自动补齐父目录的服务端可直接 PUT，其他服务端按需补建）');
     assert(UTILS.includes("'http_status'") && UTILS.includes("'chain'"),
         'Utils::e() 记录 http_status 与异常链（状态码原本藏在 previous 里，只看 message 等于没有）');
     assert(!/config\('app\.debug', false\) \? \$e->getMessage\(\) : '图片上传失败'/.test(imageService),

@@ -8,9 +8,9 @@
     $capacityKb = (int) $user->capacity;
     $cards = [
         ['图片数量', $user->image_num, 'fa-images'],
-        ['使用存储', \App\Utils::formatSize($usedKb * 1024), 'fa-database'],
-        ['可用存储', \App\Utils::formatSize(($capacityKb - $usedKb) * 1024), 'fa-hdd'],
-        ['总存储', \App\Utils::formatSize($capacityKb * 1024), 'fa-server'],
+        ['使用存储', \App\Utils::sizeDisplay($usedKb * 1024), 'fa-database'],
+        ['可用存储', \App\Utils::sizeDisplay($capacityKb === -1 ? -1024 : max(0, $capacityKb - $usedKb) * 1024, true), 'fa-hdd'],
+        ['总存储', \App\Utils::sizeDisplay($capacityKb * 1024, true), 'fa-server'],
     ];
     // 存储用量进度（capacity 单位是 KB；容量为 0 时不做除法）
     $usedPercent = $capacityKb > 0
@@ -39,7 +39,7 @@
                         </span>
                         <p class="text-ink-2 text-[13.5px] truncate">{{ $label }}</p>
                     </div>
-                    <p class="mt-3 text-ink text-[21px] font-semibold tabular-nums truncate">{{ $value }}</p>
+                    <p class="mt-3 text-ink text-[21px] font-semibold tabular-nums truncate">{!! $label === '图片数量' ? e($value) : $value !!}</p>
                 </div>
             @endforeach
         </div>
@@ -49,8 +49,8 @@
             <div class="flex items-center justify-between gap-4">
                 <p class="text-ink text-[14px] font-semibold">存储用量</p>
                 <p class="text-ink-3 text-[13.5px] tabular-nums">
-                    <span class="text-ink font-semibold">{{ \App\Utils::formatSize($usedKb * 1024) }}</span>
-                    <span class="mx-0.5">/</span>{{ \App\Utils::formatSize($capacityKb * 1024) }}
+                    <span class="text-ink font-semibold">{!! \App\Utils::sizeDisplay($usedKb * 1024) !!}</span>
+                    <span class="mx-0.5">/</span>{!! \App\Utils::sizeDisplay($capacityKb * 1024, true) !!}
                     <span class="ml-2 text-ink-2">{{ $usedPercent }}%</span>
                 </p>
             </div>
@@ -65,7 +65,7 @@
                         <span class="ls-legend__item">
                             <i class="ls-legend__dot" style="background: {{ $segment['color'] }}"></i>
                             <span class="ls-legend__name">{{ $segment['name'] }}</span>
-                            <span class="ls-legend__num">{{ \App\Utils::formatSize($segment['kb'] * 1024) }}</span>
+                            <span class="ls-legend__num">{!! \App\Utils::sizeDisplay($segment['kb'] * 1024) !!}</span>
                         </span>
                     @endforeach
                 </div>
@@ -144,7 +144,7 @@
                         </div>
                         <div class="flex items-center gap-4 py-2.5">
                             <p class="w-28 shrink-0 text-ink-3 text-[13.5px]">最大文件大小</p>
-                            <p class="min-w-0 flex-1 truncate text-ink text-[13.5px] tabular-nums">{{ \App\Utils::formatSize($configs->get(\App\Enums\GroupConfigKey::MaximumFileSize) * 1024) }}</p>
+                            <p class="min-w-0 flex-1 truncate text-ink text-[13.5px] tabular-nums">{!! \App\Utils::sizeDisplay($configs->get(\App\Enums\GroupConfigKey::MaximumFileSize) * 1024, true) !!}</p>
                         </div>
                     </div>
 
