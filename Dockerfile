@@ -128,11 +128,11 @@ RUN printf '%s\n' \
 # 文件名里不会出现，所以对正常文件名是恒等变换 —— 不改变现有命名结果与链接形态。
 # 批量导出（用户端）也落在这两个文件上：routes/web.php 的 settings 组新增三条导出路由
 # （preview 只查库报体积 / export 流式下载 / result 读本人最近一次结果）；ImageService::getAdapter()
-# 加了可选参数 $httpOptions（WebDAV 的 curl connect/read 超时）—— 默认空数组 ⇒ 调用方行为与从前完全一致。
-# 注：本 fork 的存储驱动只保留「本地 + WebDav」，$httpOptions 现在只作用于 Sabre 客户端。
+# 的可选参数 $httpOptions 为 WebDAV 和 OpenList 提供连接和读取超时覆盖（默认空数组）。
 # 2026-10-22 起 WebDAV 写入改为「先 PUT、建目录只作兜底」（app/Support/Webdav/ResilientWebdavAdapter.php，
 # 不再用上游「先 PROPFIND + MKCOL 再 PUT」的顺序），上传失败时也按 HTTP 状态码给出可排错的提示；
 # Utils::e() 一并记录异常链与状态码。改动落在被钉住的 ImageService.php 上，md5 必须同步。
+# 新增 OpenList 驱动也修改了 ImageService.php 的适配器构建和上传逻辑，需同步下方校验值。
 # routes/auth.php 也是有意偏离（F23 防爆破）：给 login / register / forgot-password /
 # confirm-password 四个 POST 端点加了 throttle（详见文件内注释）。它同样被钉住，
 # 改了不更新这行 md5 就构建失败。
@@ -141,7 +141,7 @@ RUN printf '%s\n' \
         '92c8adb680b2fa0228419d57899a9c3e  ./config/convention.php' \
         'c3d84e42370fea86239a8a076492a215  ./routes/web.php' \
         'c1ab546f3e7f5237c1d45435171858ce  ./routes/auth.php' \
-        'bfc4b2f41cfe738998e5edc578a3e499  ./app/Services/ImageService.php' \
+        'b6378e0912844939856a0912bb020801  ./app/Services/ImageService.php' \
     | md5sum -c -
 
 # 有意偏离上游的另一个文件：composer.lock。
