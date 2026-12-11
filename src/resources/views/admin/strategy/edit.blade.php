@@ -87,6 +87,10 @@
                         </div>
                         @endif
 
+                        @if($strategy->key === \App\Enums\StrategyKey::OpenList)
+                            @include('admin.strategy.openlist')
+                        @endif
+
                     </div>
                     <div class="px-4 py-3 bg-surface-2 text-right sm:px-6">
                         <x-button type="button" class="bg-surface-2" onclick="history.go(-1)">取消</x-button>

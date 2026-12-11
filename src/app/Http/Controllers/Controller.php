@@ -180,7 +180,7 @@ class Controller extends BaseController
 
         $cacheTtl = (int)$configs->get(GroupConfigKey::ImageCacheTtl, 0);
         // 只给远端存储做服务端缓存：本地策略直接流式读盘，缓存只会白占一份磁盘。
-        $useCache = $cacheTtl > 0 && $image->strategy->key === StrategyKey::Webdav;
+        $useCache = $cacheTtl > 0 && in_array($image->strategy->key, [StrategyKey::Webdav, StrategyKey::OpenList], true);
 
         if ($needWatermark || $needTranscode || $useCache) {
             // 解码大图是内存大户，与 ImageService::makeThumbnail() 保持同一档位。

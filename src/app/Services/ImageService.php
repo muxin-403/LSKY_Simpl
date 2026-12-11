@@ -23,8 +23,11 @@ use App\Models\Group;
 use App\Models\Image;
 use App\Models\Strategy;
 use App\Models\User;
+use App\Support\OpenListAdapter;
+use App\Support\OpenListClient;
 use App\Support\Webdav\ResilientWebdavAdapter;
 use App\Utils;
+use GuzzleHttp\Client as GuzzleClient;
 use Illuminate\Support\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -193,14 +196,17 @@ class ImageService
             $builder->where('strategy_id', $id);
         })->where('md5', $image->md5)->where('sha1', $image->sha1)->first();
         if (is_null($existing)) {
-            $handle = fopen($file, 'r');
+            $handle = fopen($file, 'rb');
             try {
-                $filesystem->writeStream($pathname, $handle);
+                $filesystem->writeStream($pathname, $handle, ['md5' => $image->md5, 'sha1' => $image->sha1]);
             } catch (FilesystemException $e) {
                 Utils::e($e, '保存图片时出现异常');
-                throw new UploadException($this->describeUploadFailure($e));
+                throw new UploadException($this->describeUploadFailure($e, $strategy->key));
+            } finally {
+                if (is_resource($handle)) {
+                    fclose($handle);
+                }
             }
-            if (is_resource($handle)) @fclose($handle);
         } else {
             $image->fill($existing->only('path', 'name'));
         }
@@ -266,13 +272,24 @@ class ImageService
      * 在用户眼里全长得一样，排查只能去翻日志。现在按异常链里的 HTTP 状态码分流；
      * 取不到状态码就退回原来的通用文案 —— 不猜、也不把内部细节漏出去。
      */
-    protected function describeUploadFailure(\Throwable $e): string
+    protected function describeUploadFailure(\Throwable $e, int $strategyKey): string
     {
         if (config('app.debug', false)) {
             return $e->getMessage();
         }
 
         $status = Utils::httpStatus($e);
+
+        if ($strategyKey === StrategyKey::OpenList) {
+            return match (true) {
+                str_contains($e->getMessage(), 'OpenList 未启用分片上传') => 'OpenList 未启用分片上传，请在 OpenList 后台启用后重试',
+                in_array($status, [401, 403], true) => 'OpenList 拒绝写入：请检查 API 令牌和目标目录权限',
+                in_array($status, [404, 405], true) => 'OpenList 上传接口或路径不可用：请检查服务地址、存储路径和 OpenList 版本',
+                in_array($status, [408, 409, 423, 429], true) => 'OpenList 暂时无法写入，请稍后重试',
+                $status === 507 => 'OpenList 存储空间不足，请释放空间后重试',
+                default => 'OpenList 上传失败，请检查服务状态和应用日志',
+            };
+        }
 
         return match (true) {
             in_array($status, [401, 403], true)
@@ -294,9 +311,7 @@ class ImageService
     /**
      * 按策略构造 flysystem 适配器。
      *
-     * $httpOptions 是给「能配超时的驱动」留的口子 —— 当前只落在 WebDAV（Sabre 客户端的
-     * curl 选项 connect_timeout / timeout）：批量导出这种长响应里，一张图卡住就会占住一个
-     * worker，需要靠超时把它掐掉。传空数组时行为与从前**完全一致**。
+     * $httpOptions 用于限制 WebDAV / OpenList 的连接及请求超时，避免批量导出被远端长时间阻塞。
      */
     public function getAdapter(Strategy $strategy, array $httpOptions = []): FilesystemAdapter
     {
@@ -306,10 +321,25 @@ class ImageService
                 location: $configs->get(LocalOption::Root) ?: config('filesystems.disks.uploads.root')
             ),
             StrategyKey::Webdav => $this->makeWebdavAdapter($configs, $httpOptions),
+            StrategyKey::OpenList => $this->makeOpenListAdapter($configs, $httpOptions),
             // 库里若残留已下线驱动的策略（key=2..8/10），这里必须给出明确异常，
             // 而不是让 match 抛 UnhandledMatchError（后者连 message 都没有）。
             default => throw new \RuntimeException("不支持的存储策略类型：{$strategy->key}"),
         };
+    }
+
+    private function makeOpenListAdapter(Collection $configs, array $httpOptions): OpenListAdapter
+    {
+        $timeout = (float) ($httpOptions['timeout'] ?? 300);
+        $http = new GuzzleClient([
+            'connect_timeout' => (float) ($httpOptions['connect_timeout'] ?? 10),
+            'timeout' => $timeout,
+            // Guzzle's streaming handler treats this as an idle timeout per read.
+            'read_timeout' => $timeout,
+        ]);
+        $client = new OpenListClient($http, (string) $configs->get('base_uri'), (string) $configs->get('token'));
+
+        return new OpenListAdapter($client, (string) $configs->get('prefix'), (int) $configs->get('chunk_size_mib', 8) * 1024 * 1024);
     }
 
     /**

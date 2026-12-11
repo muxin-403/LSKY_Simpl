@@ -81,6 +81,8 @@
                             </div>
                         </div>
 
+                        @include('admin.strategy.openlist')
+
                     </div>
                     <div class="px-4 py-3 bg-surface-2 text-right sm:px-6">
                         <x-button type="button" class="bg-surface-2" onclick="history.go(-1)">取消</x-button>
@@ -97,9 +99,9 @@
             let setSelected = function () {
                 $('[data-driver]').each(function () {
                     if ($('#key').val() == $(this).data('driver')) {
-                        $(this).show().find('input').attr('disabled', false);
+                        $(this).show().find(':input').prop('disabled', false);
                     } else {
-                        $(this).hide().find('input').attr('disabled', true);
+                        $(this).hide().find(':input').prop('disabled', true);
                     }
                 });
             };

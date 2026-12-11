@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\StrategyKey;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StrategyRequest;
 use App\Models\Strategy;
@@ -53,7 +54,17 @@ class StrategyController extends Controller
         $validated = $request->validated();
         /** @var Strategy $strategy */
         $strategy = Strategy::query()->findOrFail($request->route('id'));
-        $strategy->fill($request->validated());
+        if ($strategy->key !== (int) $validated['key']) {
+            return $this->fail('不能更改已有策略的存储方式，请创建新策略');
+        }
+        if ($strategy->key === StrategyKey::OpenList && empty($validated['configs']['token'])) {
+            $existingToken = $strategy->configs?->get('token');
+            if (! is_string($existingToken) || $existingToken === '' || rtrim($validated['configs']['base_uri'], '/') !== rtrim((string) $strategy->configs->get('base_uri'), '/')) {
+                return $this->fail('请填写 OpenList API 令牌；更换服务地址时必须重新填写');
+            }
+            $validated['configs']['token'] = $existingToken;
+        }
+        $strategy->fill($validated);
         DB::transaction(function () use ($strategy, $validated) {
             $strategy->save();
             $strategy->groups()->sync($validated['groups'] ?? []);

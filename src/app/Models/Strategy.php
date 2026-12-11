@@ -47,6 +47,7 @@ class Strategy extends Model
     const DRIVERS = [
         StrategyKey::Local => '本地',
         StrategyKey::Webdav => 'WebDav',
+        StrategyKey::OpenList => 'OpenList',
     ];
 
     /**
