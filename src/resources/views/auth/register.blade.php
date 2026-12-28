@@ -6,7 +6,7 @@
             </a>
         </x-slot>
 
-        <!-- Validation Errors -->
+        <h1 class="ls-auth-title">{{ __('Register') }}</h1>
         <x-auth-validation-errors class="mb-4" :errors="$errors" />
 
         <form method="POST" action="{{ route('register') }}">
@@ -21,7 +21,7 @@
 
             <!-- Email Address -->
             <div class="mt-4">
-                <x-label for="email" :value="__('Email')" />
+                <x-label for="email" value="邮箱" />
 
                 <x-input id="email" class="block mt-1 w-full" type="email" name="email" :value="old('email')" required />
             </div>
@@ -45,15 +45,8 @@
                                 name="password_confirmation" required />
             </div>
 
-            <div class="flex items-center justify-end mt-4">
-                <a class="underline text-sm text-ink-2 hover:text-ink" href="{{ route('login') }}">
-                    {{ __('Already registered?') }}
-                </a>
-
-                <x-button class="ml-4">
-                    {{ __('Register') }}
-                </x-button>
-            </div>
+            <x-button class="w-full mt-6">{{ __('Register') }}</x-button>
+            <p class="text-center text-sm text-ink-2 mt-4">已有账号？<a href="{{ route('login') }}">登录</a></p>
         </form>
     </x-auth-card>
 </x-guest-layout>

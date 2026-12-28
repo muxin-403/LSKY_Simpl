@@ -7,31 +7,30 @@
     <title>Lsky Pro 安装程序</title>
 
     <!-- Fonts -->
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700&display=swap">
     <link rel="stylesheet" href="{{ asset('css/fontawesome.css') }}">
 
     <!-- Styles -->
-    <link rel="stylesheet" href="{{ asset('css/common.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/common.css') }}?v={{ \App\Utils::assetVersion('css/common.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ \App\Utils::assetVersion('css/app.css') }}">
 
     <!-- Scripts -->
     <script src="{{ asset('js/app.js') }}"></script>
 </head>
 <body class="font-sans antialiased">
-<div class="min-h-screen ls-zoom-minh-screen text-ink bg-surface-3">
+<div class="min-h-screen ls-zoom-minh-screen text-ink bg-bg">
     <div class="min-h-screen ls-zoom-minh-screen flex justify-center items-center px-6 py-10 md:py-20">
-        <div class="md:w-[600px]">
-            <h1 class="text-ink text-3xl">Install Lsky Pro</h1>
-            <div id="checking" class="mt-4 p-6 rounded-md bg-surface w-full">
-                <p class="text-md mb-4 block text-center">Step 1 > 运行环境检测</p>
+        <div class="w-full max-w-[600px]">
+            <h1 class="ls-title">安装 Lsky Pro</h1>
+            <div id="checking" class="mt-4 p-6 ls-card w-full">
+                <p class="text-lg mb-4 font-medium">1. 运行环境检测</p>
 
                 <div class="relative rounded-md bg-surface overflow-hidden space-y-4 max-h-[500px] overflow-y-auto">
                     @foreach($extensions as $extension)
                         <dl>
                             <div class="rounded-md bg-surface-2 px-3 py-3 flex items-center justify-between">
-                                <dt class="w-[95%] text-md font-medium text-ink {{ ! $extension['result'] ? 'text-danger' : '' }}">
+                                <dt class="min-w-0 break-words text-md font-medium text-ink {{ ! $extension['result'] ? 'text-danger' : '' }}">
                                     {{ $extension['name'] }}
-                                    <p class="mt-2 text-sm text-gary-400">{{ $extension['intro'] }}</p>
+                                    <p class="mt-1 text-sm text-ink-2">{{ $extension['intro'] }}</p>
                                 </dt>
                                 <dd class="mt-1 text-md text-ink truncate">
                                     @if($extension['result'])
@@ -53,15 +52,15 @@
 
                 <div class="mt-6 text-right">
                     @if($status)
-                        <a href="javascript:void(0)" id="next" class="rounded-md px-4 py-2 bg-brand text-white">下一步</a>
+                        <button type="button" id="next" class="ls-btn ls-btn-primary">下一步</button>
                     @else
                         <span class="rounded-lg px-4 py-2 bg-surface-3 text-ink-3" disabled>检测未通过</span>
                     @endif
                 </div>
             </div>
 
-            <div id="installing" class="mt-4 p-6 rounded-md bg-surface w-full hidden">
-                <p class="text-md mb-4 block text-center">Step 2 > 配置数据库和管理员账号</p>
+            <div id="installing" class="mt-4 p-6 ls-card w-full hidden">
+                <p class="text-lg mb-4 font-medium">2. 配置数据库和管理员账号</p>
 
                 <form class="w-full" method="post">
                     <div class="px-3 py-4 bg-surface sm:p-6">
@@ -113,11 +112,11 @@
                 <p id="response" class="rounded-md text-danger bg-surface-3 p-4 hidden overflow-auto"></p>
 
                 <div class="mt-6 text-right">
-                    <a href="javascript:void(0)" id="install" class="rounded-md px-4 py-2 bg-brand text-white">立即安装</a>
+                    <button type="button" id="install" class="ls-btn ls-btn-primary">立即安装</button>
                 </div>
             </div>
 
-            <div id="success" class="mt-4 p-6 rounded-md bg-surface w-full hidden">
+            <div id="success" class="mt-4 p-6 ls-card w-full hidden">
                 <i class="fas fa-check-circle text-5xl text-teal-500"></i>
                 <p class="mt-4 text-lg">程序安装完成。</p>
                 <div class="mt-3 space-y-1 text-ink-2">
@@ -170,7 +169,7 @@
         if ($(this).attr('disabled')) {
             return;
         }
-        $(this).attr('disabled', true).removeClass('bg-brand').addClass('cursor-not-allowed bg-surface-3').text('执行安装中...')
+        $(this).prop('disabled', true).text('执行安装中...')
         $('#response').html('').addClass('hidden');
         axios.post('{{ route('install') }}', $('#installing form').serialize()).then(response => {
             $('#response').addClass('hidden')
@@ -181,7 +180,7 @@
                 $('#response').html(response.data.message + ' ' +(response.data.data.response || '')).removeClass('hidden');
             }
         }).finally(() => {
-            $(this).attr('disabled', false).removeClass('cursor-not-allowed bg-surface-3').addClass('bg-brand').text('立即安装')
+            $(this).prop('disabled', false).text('立即安装')
         });
     });
 </script>

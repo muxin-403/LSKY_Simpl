@@ -1,10 +1,7 @@
-@props(['active'])
+@props(['icon', 'active' => false])
 
-@php
-$classes = "ls-nav-item" . (($active ?? false) ? ' is-active' : '');
-@endphp
-
-<a {{ $attributes->merge(['class' => $classes, 'title' => $name]) }}>
-    {{ $icon }}
-    <span class="truncate">{{ $name }}</span>
+<a {{ $attributes->class(['ls-nav-item', 'is-active' => $active]) }}
+   title="{{ $slot }}" @if($active) aria-current="page" @endif>
+    <x-miuix-icon :name="$icon" />
+    <span class="truncate">{{ $slot }}</span>
 </a>

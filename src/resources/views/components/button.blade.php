@@ -1,3 +1,4 @@
-<button {{ $attributes->merge(['type' => 'submit', 'class' => 'ls-btn']) }}>
+@props(['secondary' => false])
+<button {{ $attributes->class(['ls-btn', 'ls-btn-primary' => !$secondary])->merge(['type' => 'submit']) }}>
     {{ $slot }}
 </button>

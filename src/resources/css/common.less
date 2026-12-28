@@ -134,6 +134,7 @@ progress::-webkit-progress-value {
 
 #toast-container {
     & > div {
+        border-radius: var(--miuix-radius);
         font-size: 13.5px;
         padding: 10px 10px 10px 50px;
         box-shadow: var(--lsky-shadow-pop);
@@ -210,15 +211,23 @@ progress::-webkit-progress-value {
     }
 }
 
-// 开关样式
+// Miuix Switch：49 × 28，滑块两侧各留 4px。
 .switch {
     position: relative;
     display: inline-block;
-    width: 55px;
-    height: 30px;
+    width: 49px;
+    height: 28px;
+    flex: none;
 }
 
-.switch input {display:none;}
+.switch input[type=checkbox] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
 
 .slider {
     position: absolute;
@@ -227,31 +236,35 @@ progress::-webkit-progress-value {
     left: 0;
     right: 0;
     bottom: 0;
-    background-color: var(--lsky-border-2);
-    transition: .4s;
+    background-color: var(--miuix-secondary);
+    transition: background-color .2s;
+    pointer-events: none;
 }
 
 .slider:before {
     position: absolute;
     content: "";
-    height: 24px;
-    width: 24px;
+    height: 20px;
+    width: 20px;
     left: 4px;
-    bottom: 3px;
+    bottom: 4px;
     background-color: #fff;
-    transition: 0.4s;
+    transition: transform .25s var(--miuix-press);
 }
 
 input:checked + .slider {
     background-color: var(--lsky-accent);
 }
 
-input:focus + .slider {
-    box-shadow: 0 0 0 3px var(--lsky-accent-soft);
+input:focus-visible + .slider {
+    outline: 2px solid var(--lsky-accent);
+    outline-offset: 3px;
 }
 
+input:disabled + .slider { opacity: .5; }
+
 input:checked + .slider:before {
-    transform: translateX(23px);
+    transform: translateX(21px);
 }
 
 /* Rounded sliders */
@@ -264,11 +277,9 @@ input:checked + .slider:before {
 }
 
 /* ---------------------------------------------------------------------------
- * sweetalert2 主题（右键 / 长按菜单里的「删除」「重命名」「设置权限」三个确认框）
+ * sweetalert2 主题（删除、重命名、导出等操作）
  * ---------------------------------------------------------------------------
- * 目标：与新弹窗（components/modal.blade.php 那套居中卡片）同一套观感 ——
- *   12px 圆角、13/14px 字号、16px semibold 标题、令牌色（亮/暗自动正确）、
- *   按钮 = 全局 ls-btn / ls-btn-primary、输入框 = ls-input。
+ * 使用站点主题色和遮罩，保留确认框的紧凑尺寸。
  * 注意：sweetalert2 的样式是运行时由 JS 注入到 <head> 末尾的（排在 common.css 之后），
  * 所以这里统一加 `html:root ` 前缀把权重提到 (0,2,1) 压过它的 (0,1,1)，不写 !important。
  * （11.4 时代它的默认规则是纯类选择器，`html ` 一位元素就够了；11.22 起它改成
@@ -279,15 +290,14 @@ input:checked + .slider:before {
  * 颜色全部走设计令牌，亮/暗两套自动生效 —— 所以下面不再需要单独的暗色覆盖。
  * ------------------------------------------------------------------------- */
 html:root {
-    // 遮罩：与 x-modal 的 bg-black/50 + backdrop-blur-[2px] 对齐
+    // 遮罩与 x-modal 对齐
     .swal2-container.swal2-backdrop-show,
     .swal2-container.swal2-noanimation {
-        background: rgba(0, 0, 0, .5);
-        -webkit-backdrop-filter: blur(2px);
-        backdrop-filter: blur(2px);
+        background: var(--miuix-scrim);
+        -webkit-backdrop-filter: blur(4px);
+        backdrop-filter: blur(4px);
     }
 
-    // 卡片本体：圆角 / 边框 / 内边距 / 阴影对齐 x-modal 的卡片
     .swal2-popup {
         width: 32em;
         max-width: calc(100% - 2rem);
@@ -345,7 +355,6 @@ html:root {
         justify-content: flex-end;
     }
 
-    // 按钮：照抄 .ls-btn（h-9 / rounded-lg / 13.5px / font-medium）
     .swal2-styled,
     .swal2-styled.swal2-confirm,
     .swal2-styled.swal2-cancel,
@@ -385,15 +394,14 @@ html:root {
         box-shadow: none;
     }
 
-    // 取消 = .ls-btn（底 surface、边 line-2、字 ink，hover surface-2）
+    // 取消 = .ls-btn
     .swal2-styled.swal2-cancel {
-        border-color: var(--lsky-border-2);
-        background-color: var(--lsky-surface);
+        background-color: var(--miuix-field);
         color: var(--lsky-text);
     }
 
     .swal2-styled.swal2-cancel:hover {
-        background-color: var(--lsky-surface-2);
+        background-color: var(--miuix-secondary);
     }
 
     .swal2-styled.swal2-cancel:focus {
@@ -459,7 +467,6 @@ html:root {
         background-image: none;
     }
 
-    // 输入框 / 下拉框（「重命名」「设置权限」用得到）：照抄 .ls-input
     .swal2-input,
     .swal2-textarea,
     .swal2-select {
@@ -471,7 +478,7 @@ html:root {
         border-style: solid;
         border-color: var(--lsky-border-2);
         border-radius: 8px;
-        background-color: var(--lsky-surface-2);
+        background-color: var(--miuix-field);
         color: var(--lsky-text);
         font-size: 14px;
         box-shadow: none;
@@ -964,6 +971,7 @@ html.sidebar-collapsed .ls-sidebar-arrow-right {
         line-height: 1.4;
         cursor: pointer;
         -webkit-user-select: none;
+        -moz-user-select: none;
         user-select: none;
 
         &:hover,

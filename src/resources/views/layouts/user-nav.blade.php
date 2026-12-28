@@ -5,8 +5,8 @@
              （那颗脑袋+身体只占画布 58%，左右各留 ~20%）。这个文件**保持原样、不许改**（最初就要以前那个样式），所以两边的视觉间距只能靠按钮 padding 补 —— 左 6px 正好让头像
              「可见左缘」≈12.8px（实测估算 13.3，与策略胶囊 12.9 对齐），与文字右侧（≈13px）、旁边策略胶囊（≈13.6px）对齐。
              换头像图 / 换那个 SVG 时，这个补偿值要重新量（原来不补偿时是 20px vs 15px，肉眼能看出不齐）。 --}}
-        <button type="button" class="flex items-center justify-center gap-2 h-10 w-10 p-0 rounded-full border border-line hover:bg-surface-2 text-[14px] text-ink sm:w-auto sm:pl-1.5 sm:pr-3" id="user-menu-button" aria-expanded="false" aria-haspopup="true">
-            <span class="sr-only">Open user menu</span>
+        <button type="button" class="ls-action justify-center gap-2 sm:w-auto sm:pl-1.5 sm:pr-3" id="user-menu-button" :aria-expanded="open" aria-haspopup="true">
+            <span class="sr-only">用户菜单</span>
             {{-- 头像占位框：固定 28×28（h-7 w-7 + width/height 属性），图片没到/挂了都不抖动。
                  里面两层：底下的「名字首字」色块圆圈（兜底）与盖在它上面的 img。
                  真地址放在 data-avatar-src —— 由文件末尾的内联脚本在页面 load 之后再接上，

@@ -14,7 +14,7 @@
     {{-- 内层 min-height 的 vh/dvh 规则已改到 resources/css/common.less 的 .ls-modal-sizer 里
          （原来是内联样式，内联写不了媒体查询、桌面端没法除以 1.1；值逐字不变，只是多了桌面那一段）。
          同一对大括号里 dvh 声明在后 → 后者胜，与 Tailwind 的生成顺序无关。--}}
-    <div class="ls-modal-sizer flex text-center md:block md:px-2 lg:px-4" style="font-size: 0">
+    <div class="ls-modal-sizer flex items-end text-center sm:items-center md:block md:px-2 lg:px-4" style="font-size: 0">
         <div x-transition:enter="transition ease-out duration-300"
              x-transition:enter-start="transform opacity-0"
              x-transition:enter-end="transform opacity-100"
@@ -23,7 +23,7 @@
              x-transition:leave-end="transform opacity-0"
              x-show="$store.modal.isOpen('{{ $id }}')"
              @click="$store.modal.close('{{ $id }}')"
-             class="hidden fixed inset-0 bg-black/50 backdrop-blur-[2px] transition-opacity md:block"
+             class="ls-scrim fixed inset-0 transition-opacity"
              aria-hidden="true"
         >
         </div>
@@ -40,12 +40,9 @@
              x-show="$store.modal.isOpen('{{ $id }}')"
              class="flex text-base text-left transform transition w-full md:inline-block md:max-w-2xl md:px-4 md:my-8 md:align-middle lg:max-w-4xl"
         >
-            <div class="w-full relative flex bg-surface border border-line px-4 pt-14 pb-8 overflow-hidden sm:px-6 sm:pt-8 md:p-6 lg:p-8 md:rounded-xl2" style="box-shadow: var(--lsky-shadow-modal)">
-                <button type="button" class="absolute top-2 right-2 text-ink-3 hover:text-ink sm:top-4 sm:right-4 md:top-3 md:right-3 lg:top-4 lg:right-4" @click="$store.modal.close('{{ $id }}')">
-                    <span class="sr-only">Close</span>
-                    <svg class="h-6 w-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
+            <div class="ls-dialog w-full relative flex bg-surface px-4 pt-14 pb-8 sm:px-6 md:p-6 lg:p-8">
+                <button type="button" class="ls-dialog-close" aria-label="关闭" @click="$store.modal.close('{{ $id }}')">
+                    <x-miuix-icon name="Close1" />
                 </button>
 
                 <div class="flex items-center justify-center h-24 w-full" x-show="$store.modal.isLoading('{{ $id }}')">

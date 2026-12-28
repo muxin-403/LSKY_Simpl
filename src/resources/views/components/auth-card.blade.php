@@ -23,7 +23,7 @@
             {{ $logo }}
         </div>
 
-        <div class="ls-card w-full sm:max-w-md px-6 py-5 overflow-hidden sm:rounded-xl2">
+        <div class="ls-card ls-auth w-full max-w-md p-6 sm:p-8">
             {{ $slot }}
         </div>
     </div>

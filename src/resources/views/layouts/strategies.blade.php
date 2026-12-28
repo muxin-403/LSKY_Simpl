@@ -1,11 +1,9 @@
 <!-- Strategies dropdown -->
 <x-dropdown labelledby="strategy-menu-button">
     <x-slot name="trigger">
-        <button type="button" id="strategy-menu-button" class="ls-btn ls-btn-sm h-10 w-10 rounded-full px-0 justify-center gap-2 border-line sm:w-auto sm:px-3" aria-expanded="false" aria-haspopup="true">
-            <span class="sr-only">Open strategies menu</span>
-            <div class="flex items-center justify-center">
-                <i class="fas fa-server text-ink-2 text-[13.5px]"></i>
-            </div>
+        <button type="button" id="strategy-menu-button" class="ls-action justify-center gap-2 sm:w-auto sm:px-3" :aria-expanded="open" aria-haspopup="true">
+            <span class="sr-only">存储策略</span>
+            <x-miuix-icon name="Data" />
             <span class="sm:block hidden" id="strategy-selected" data-id="0">获取中...</span>
         </button>
     </x-slot>
@@ -24,9 +22,10 @@
         let defaultStrategy = {{ Auth::check() ? Auth::user()->configs->get('default_strategy') : 0 }} || (localStorage.getItem('strategy') || 0);
         let setStrategy = function (id) {
             let isSelected = false;
-            $('#strategies a').each(function () {
+            $('#strategies a').removeAttr('aria-current').each(function () {
                 if (parseInt($(this).data('id')) === parseInt(id)) {
                     localStorage.setItem('strategy', id)
+                    $(this).attr('aria-current', 'true');
                     $('#strategy-selected').text($(this).text()).data('id', id);
                     isSelected = true;
 
@@ -42,7 +41,7 @@
                 }
             });
             if (! isSelected) {
-                let $first = $('#strategies a:first-child');
+                let $first = $('#strategies a:first-child').attr('aria-current', 'true');
                 localStorage.setItem('strategy', $first.data('id'))
                 $('#strategy-selected').text($first.text()).data('id', $first.data('id'));
             }

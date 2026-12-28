@@ -6,8 +6,8 @@
 
         <div class="md:mt-0 md:col-span-2">
             <form action="{{ route('admin.strategy.update', ['id' => $strategy->id]) }}" method="POST">
-                <div class="overflow-hidden rounded-md">
-                    <div class="px-4 py-5 bg-surface sm:p-6 space-y-4 shadow-card">
+                <div class="ls-card overflow-hidden">
+                    <div class="px-4 py-5 bg-surface sm:p-6 space-y-4">
 
                         <div class="col-span-6">
                             {{-- 同新建页：原生多选框换成打勾清单，该策略已关联的角色组默认勾上。
@@ -93,7 +93,7 @@
 
                     </div>
                     <div class="px-4 py-3 bg-surface-2 text-right sm:px-6">
-                        <x-button type="button" class="bg-surface-2" onclick="history.go(-1)">取消</x-button>
+                        <x-button type="button" secondary onclick="history.go(-1)">取消</x-button>
                         <x-button>确认修改</x-button>
                     </div>
                 </div>

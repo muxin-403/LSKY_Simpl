@@ -68,14 +68,14 @@
         x-transition:leave="ease-in-out duration-500"
         x-transition:leave-start="opacity-100"
         x-transition:leave-end="opacity-0"
-        class="z-[9] bg-black/60 backdrop-blur-[2px] transition-opacity h-full w-full fixed inset-0 sm:hidden"
+        class="z-[9] ls-scrim transition-opacity h-full w-full fixed inset-0 sm:hidden"
         x-show="$store.sidebar.open"
         @click="$store.sidebar.toggle()"
         style="display: none"
     >
 
     </div>
-    <x-container class="flex flex-col pt-14 pb-14 min-h-screen ls-zoom-minh-screen transition-all duration-300">
+    <x-container class="ls-page flex flex-col pt-14 pb-14 min-h-screen ls-zoom-minh-screen transition-all duration-300">
         {{ $slot }}
     </x-container>
 </div>

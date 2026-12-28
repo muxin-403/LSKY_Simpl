@@ -1,9 +1,9 @@
-<fieldset>
-    <legend class="text-[15px] font-semibold text-ink">{{ $title }}</legend>
+<fieldset class="ls-preference">
+    <legend class="text-base font-medium text-ink">{{ $title }}</legend>
     @isset($faq)
-        <p class="text-[13px] text-ink-2">{!! $faq !!}</p>
+        <p class="text-sm text-ink-2">{!! $faq !!}</p>
     @endisset
-    <div class="flex flex-wrap mt-4">
+    <div class="ls-preference-options flex flex-wrap gap-y-3 mt-3">
         {{ $slot }}
     </div>
 </fieldset>

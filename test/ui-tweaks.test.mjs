@@ -39,6 +39,7 @@ const setting = read('resources', 'views', 'admin', 'setting', 'index.blade.php'
 const userEdit = read('resources', 'views', 'admin', 'user', 'edit.blade.php');
 const groupAdd = read('resources', 'views', 'admin', 'group', 'add.blade.php');
 const groupEdit = read('resources', 'views', 'admin', 'group', 'edit.blade.php');
+const capacityInput = read('resources', 'views', 'components', 'capacity-input.blade.php');
 const authNames = ['login', 'register', 'forgot-password', 'reset-password', 'verify-email', 'confirm-password'];
 const authPages = authNames.map((n) => [n, read('resources', 'views', 'auth', `${n}.blade.php`)]);
 
@@ -55,15 +56,22 @@ const compiledCommon = (() => {
 })();
 
 // ---------------------------------------------------------------- 1~3 单位大小写
-console.log('\n[单位] 中文标签/占位符里的 KB 一律大写');
+console.log('\n[单位] 配额编辑器显示可选单位，按 KB 提交');
 {
-    check('系统设置：用户初始容量(KB) 两处（label + placeholder），没有残留 (kb)',
-        setting.includes('用户初始容量(KB)') && setting.includes('请输入用户初始容量(KB)') && ! setting.includes('(kb)'));
-    check('编辑用户：总容量(KB) 两处（label + placeholder），没有残留 (kb)',
-        userEdit.includes('总容量(KB)') && userEdit.includes('请输入总容量(KB)') && ! userEdit.includes('(kb)'));
-    check('角色组（新建/编辑）：占位符「单位 KB」与同一字段的 label「最大文件大小(KB)」一致',
-        groupAdd.includes('单位 KB') && ! groupAdd.includes('单位kb')
-        && groupEdit.includes('单位 KB') && ! groupEdit.includes('单位kb'));
+    for (const [page, source, label, name, id] of [
+        ['系统设置', setting, '用户初始容量', 'user_initial_capacity', 'user_initial_capacity'],
+        ['编辑用户', userEdit, '总容量', 'capacity', 'capacity'],
+        ['新建角色组', groupAdd, '最大文件大小', 'configs[maximum_file_size]', 'maximum_file_size'],
+        ['编辑角色组', groupEdit, '最大文件大小', 'configs[maximum_file_size]', 'maximum_file_size'],
+    ]) {
+        check(`${page}的${label}使用配额组件，标签与输入框关联`,
+            source.includes(`<label for="${id}"`) && source.includes(`${label}</label>`)
+            && source.includes(`<x-capacity-input name="${name}" id="${id}"`));
+    }
+    check('配额组件使用大写单位并提供无限制选项，提交值使用 KB',
+        capacityInput.includes('data-capacity-unit') && capacityInput.includes('data-capacity-kb')
+        && ['KB', 'MB', 'GB', 'TB'].every(unit => capacityInput.includes(`<option value="${unit}">${unit}</option>`))
+        && capacityInput.includes('<option value="unlimited">无限制</option>'));
 
     // 全量扫一遍视图目录：以后新写的页面若又用小写单位，这条会红
     const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -187,21 +195,13 @@ console.log('\n[后台] 关于：品牌行（LOGO + 站名）+ 版本行 + Forke
 }
 
 // ---------------------------------------------------------------- 第八批（2026-10-05）
-console.log('\n[后台文案] 「填 0 表示…」提示 16 处（系统设置 1 / 编辑角色组 7 / 新建角色组 7 / 编辑用户 1）');
+console.log('\n[后台文案] 配额、并发和各时段上传限制的零值提示');
 {
     const count = (src) => (src.match(/text-ink-3">填 0/g) || []).length;
-    const ids = [
-        ['admin/setting/index.blade.php', 'user_initial_capacity'], ['admin/user/edit.blade.php', 'capacity'],
-    ];
-    check('系统设置：用户初始容量下 1 行「填 0 表示不可上传」',
-        count(setting) === 1 && setting.includes('填 0 表示不可上传')
-        && /user_initial_capacity[\s\S]{0,220}?text-ink-3">填 0 表示不可上传/.test(setting));
-    check('编辑用户：总容量下 1 行「填 0 表示不可上传」',
-        count(userEdit) === 1 && userEdit.includes('填 0 表示不可上传')
-        && /id="capacity"[\s\S]{0,220}?text-ink-3">填 0 表示不可上传/.test(userEdit));
+    check('四处共用的配额组件说明 0 表示不可上传，并说明如何取消限制',
+        /<\/x-select>\s*<\/div>\s*<p[^>]*text-ink-3">[^<]*0 表示不可上传[^<]*选择“无限制”可取消此项配额限制/.test(capacityInput));
 
     const want = [
-        ['configs[maximum_file_size]', '填 0 表示不可上传'],
         ['configs[concurrent_upload_num]', '填 0 表示不限制并发数（不推荐）'],
         ['configs[limit_per_minute]', '填 0 表示无限制'],
         ['configs[limit_per_hour]', '填 0 表示无限制'],
@@ -210,8 +210,8 @@ console.log('\n[后台文案] 「填 0 表示…」提示 16 处（系统设置 
         ['configs[limit_per_month]', '填 0 表示无限制'],
     ];
     for (const [file, src] of [['编辑角色组', groupEdit], ['新建角色组', groupAdd]]) {
-        check(`${file}：7 处提示、每处紧跟对应字段且文案逐字正确`,
-            count(src) === 7 && want.every(([name, text]) =>
+        check(`${file}：并发和各时段限制提示紧跟对应字段且文案逐字正确`,
+            count(src) === want.length && want.every(([name, text]) =>
                 new RegExp(name.replace(/[[\]]/g, '\\$&') + '[\\s\\S]{0,240}?text-ink-3">' + text).test(src)));
     }
     check('没有把「最大文件大小」写成无限制（0 的语义是「不可上传」）',
@@ -530,7 +530,7 @@ console.log('\n[第十批] 两个胶囊同一节奏 / 用户名收起时按钮�
         ! dashboardBlade.includes('ls-legend__pct')
         && ! commonCss.includes('ls-legend__pct') && ! commonLess.includes('ls-legend__pct'));
     check('图例仍在，且仍显示体积（只去掉百分比这一项）',
-        /ls-legend__num/.test(dashboardBlade) && /formatSize\(\$segment\['kb'\] \* 1024\)/.test(dashboardBlade));
+        /ls-legend__num">\{!! \\App\\Utils::sizeDisplay\(\$segment\['kb'\] \* 1024\) !!\}/.test(dashboardBlade));
     check('气泡仍显示「体积 · 张数」', /\{\{ \$segment\['images'\] \}\} 张<\/span>/.test(segCmp));
     check('保留唯一有用的百分比：仪表盘「存储用量」右上角的总占用比例',
         /\{\{ \$usedPercent \}\}%/.test(dashboardBlade));

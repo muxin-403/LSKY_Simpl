@@ -1,6 +1,6 @@
 <div class="ls-card w-full overflow-hidden">
-    <div class="ls-card-hd truncate">{{ $title }}</div>
-    <div class="bg-surface w-full">
+    <h2 class="ls-card-hd truncate">{{ $title }}</h2>
+    <div class="w-full">
         {{ $content }}
     </div>
 </div>

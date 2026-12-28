@@ -8,14 +8,14 @@
         </p>
     @endif
     <div class="my-6 md:my-9">
-        <p class="mb-3 font-semibold text-lg text-ink">概览</p>
+        <p class="ls-section-title">概览</p>
 
         {{-- 四张主卡：图标块 + 弱化标签 + 大数字；手机两列，lg 起一行四张 --}}
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
-            <div class="bg-surface rounded-xl p-4 shadow-card">
+            <div class="ls-card ls-stat">
                 <div class="flex items-center gap-2.5">
-                    <span class="w-8 h-8 rounded-lg bg-brand-soft text-brand flex items-center justify-center shrink-0">
-                        <i class="fas fa-images text-[13.5px]"></i>
+                    <span class="ls-stat-icon">
+                        <x-miuix-icon name="Photos" />
                     </span>
                     <p class="text-ink-2 text-[13px] truncate">图片数量</p>
                 </div>
@@ -24,10 +24,10 @@
                 </p>
             </div>
 
-            <div class="bg-surface rounded-xl p-4 shadow-card">
+            <div class="ls-card ls-stat">
                 <div class="flex items-center gap-2.5">
-                    <span class="w-8 h-8 rounded-lg bg-brand-soft text-brand flex items-center justify-center shrink-0">
-                        <i class="fas fa-tags text-[13.5px]"></i>
+                    <span class="ls-stat-icon">
+                        <x-miuix-icon name="AllPhotos" />
                     </span>
                     <p class="text-ink-2 text-[13px] truncate">相册数量</p>
                 </div>
@@ -36,10 +36,10 @@
                 </p>
             </div>
 
-            <div class="bg-surface rounded-xl p-4 shadow-card">
+            <div class="ls-card ls-stat">
                 <div class="flex items-center gap-2.5">
-                    <span class="w-8 h-8 rounded-lg bg-brand-soft text-brand flex items-center justify-center shrink-0">
-                        <i class="fas fa-users text-[13.5px]"></i>
+                    <span class="ls-stat-icon">
+                        <x-miuix-icon name="SharedMembers" />
                     </span>
                     <p class="text-ink-2 text-[13px] truncate">用户数量</p>
                 </div>
@@ -48,10 +48,10 @@
                 </p>
             </div>
 
-            <div class="bg-surface rounded-xl p-4 shadow-card">
+            <div class="ls-card ls-stat">
                 <div class="flex items-center gap-2.5">
-                    <span class="w-8 h-8 rounded-lg bg-brand-soft text-brand flex items-center justify-center shrink-0">
-                        <i class="fas fa-server text-[13.5px]"></i>
+                    <span class="ls-stat-icon">
+                        <x-miuix-icon name="Data" />
                     </span>
                     <p class="text-ink-2 text-[13px] truncate">占用存储</p>
                 </div>
@@ -90,9 +90,9 @@
             </x-box>
         </div>
 
-        <p class="mb-3 font-semibold text-lg text-ink">趋势</p>
+        <p class="ls-section-title">趋势</p>
         {{-- ECharts 自己会往容器里建画布，这里不用手写 canvas --}}
-        <div class="relative p-4 rounded-md bg-surface h-80 mb-8 shadow-card" id="chart"></div>
+        <div class="ls-card relative p-4 h-80 mb-8" id="chart"></div>
 
         {{-- 系统信息：原「系统情况」与「软件信息」合并成一张卡，去掉斑马纹 --}}
         <x-box>

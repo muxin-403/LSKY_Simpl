@@ -474,9 +474,9 @@
 
 <x-app-layout>
     {{-- 整页滚动后工具栏要吸在固定顶栏下面（top-14 = 56px），否则一滚就没了 --}}
-    <div class="sticky top-14 flex justify-between items-center px-2 py-2 z-[3] left-0 right-0 bg-surface border-solid border-b">
+    <div class="ls-gallery-tools sticky top-14 flex justify-between items-center px-2 py-2 z-[3] left-0 right-0">
         <div class="space-x-2 flex justify-between items-center">
-            <a class="whitespace-nowrap text-sm py-2 px-3 hover:bg-surface-3 rounded text-ink" href="javascript:getAlbums()"><i class="fas fa-bars text-brand"></i> 相册</a>
+            <a class="whitespace-nowrap text-sm ls-albums" href="javascript:getAlbums()"><x-miuix-icon name="Folder" />相册</a>
             {{-- 这排 7 项一行约需 1000px 布局宽（≈1360px 窗口），lg(1126px) 会把文字挤成两行，
                  故断点抬到 xl(1408px)；并给每个文字按钮加 whitespace-nowrap，保证永不折行。 --}}
             <div class="flex-row hidden xl:flex">
@@ -493,7 +493,7 @@
             <div class="block xl:hidden">
                 <x-dropdown direction="right" labelledby="images-menu-button">
                     <x-slot name="trigger">
-                        <a id="images-menu-button" class="text-sm py-2 px-3 hover:bg-surface-3 rounded text-ink" href="javascript:void(0)"><i class="fas fa-ellipsis-h text-brand"></i></a>
+                        <a id="images-menu-button" aria-label="更多操作" class="ls-action" href="javascript:void(0)"><i class="fas fa-ellipsis-h"></i></a>
                     </x-slot>
 
                     <x-slot name="content">
@@ -511,12 +511,15 @@
             </div>
         </div>
         <div class="flex space-x-2 items-center">
-            <input type="text" id="search" class="px-2.5 py-1.5 border-0 outline-none rounded bg-surface-3 text-sm transition-all duration-300 hidden md:block md:w-36 md:hover:w-52 md:focus:w-52" placeholder="输入关键字搜索...">
+            <label class="ls-search hidden md:flex">
+                <x-miuix-icon name="Search" />
+                <input type="text" id="search" placeholder="搜索图片" aria-label="搜索图片" enterkeyhint="search">
+            </label>
             <x-dropdown direction="left" labelledby="order">
                 <x-slot name="trigger">
-                    <a id="order" class="text-sm py-2 px-3 hover:bg-surface-3 rounded text-ink" href="javascript:void(0)">
+                    <a id="order" class="text-sm" href="javascript:void(0)">
                         <span>最新</span>
-                        <i class="fas fa-sort-alpha-up text-brand"></i>
+                        <x-miuix-icon name="Sort1" />
                     </a>
                 </x-slot>
 
@@ -572,17 +575,13 @@
             </x-dropdown>
         </div>
     </div>
-    {{-- 布局容器已从「绝对定位、确定高度」改成正常流（为让手机浏览器能收起地址栏），
-         所以这里不能再靠祖先的高度：h-full 的百分比会解析成 auto，里面的
-         #images-scroll（absolute inset-0）就跟着算成 0 高 —— 图片墙整片消失。
-         改成 flex-1（容器是 flex flex-col + min-h-screen），自己吃掉除工具栏外的剩余高度。--}}
-    {{-- 图片墙改成随内容长高、由整页滚动承载（手机地址栏才能收起）。
-         -mb-14 抵消布局容器的 pb-14（56px）：不留底栏、图片直接铺到页面底。
-         注意：这里不能再有 overflow-hidden —— 弹窗/遮罩已是 fixed，不需要它裁切。--}}
-    <div class="relative -mb-14">
-        <!-- content -->
-        {{-- 原来是 absolute inset-0 + overflow-y-scroll 的自滚容器；改成普通块随内容长高，
-             无限加载由 utils.infiniteScroll(..., {root:'window'}) 跟随整页滚动 --}}
+    {{-- 图片墙随整页滚动。桌面抵消容器的 pb-14，手机保留底部导航的空间。 --}}
+    <div class="relative sm:-mb-14">
+        <div id="images-empty" class="hidden ls-gallery-empty" role="status">
+            <x-upload-art />
+            <p class="text-lg font-medium">暂无图片</p>
+            <a href="{{ route('upload') }}" class="ls-btn ls-btn-primary mt-4"><x-miuix-icon name="Add" />上传图片</a>
+        </div>
         <div id="images-scroll" class="relative dragselect select-none">
             <div id="images-grid" class="dragselect"></div>
         </div>
@@ -964,7 +963,7 @@
                 rowHeight: 180,
                 margins: 16,
                 captions: false,
-                border: 10,
+                border: 12,
                 waitThumbnailsLoad: false,
             };
 
@@ -2062,7 +2061,10 @@
                     ds.setSelectables($photos.find(IMAGES_ITEM));
                 },
                 complete: function () {
-                    if ($photos.html() !== '') {
+                    const hasImages = $photos.find(IMAGES_ITEM).length > 0;
+                    // 请求失败时保留重试入口，只有成功加载到末页才显示空状态。
+                    $('#images-empty').toggleClass('hidden', hasImages || !this.finished);
+                    if (hasImages) {
                         // 由于 justifiedGallery 创建后占高度(无论是否有内容或内容被清空)，导致加载过程中在没有数据的情况下高度被拉开
                         // 所以需要在重置前销毁，重置数据后重新构建 justifiedGallery
                         if ($photos.hasClass('reset')) {
@@ -2099,6 +2101,7 @@
                 //   清空后页面高度塌缩，浏览器的滚动位置会被夹到某个浅位置，再叠加重排补滚，
                 //   就是「无脑滚到底」的起点。换排序/刷新本来也该从头看。
                 try { window.scrollTo(0, 0); } catch (e) {}
+                $('#images-empty').addClass('hidden');
                 $photos.addClass('reset').html('').justifiedGallery('destroy');
                 ds.clearSelection();
                 params = $.extend({page: 1}, params)
@@ -3475,6 +3478,7 @@
                                     bindOperates();                   // 兜底：标题与操作栏统一回到「未选中」形态
                                     utils.setCapacityProgress(-size);
                                     $photos.justifiedGallery(gridConfigs).removeClass('reset');
+                                    $('#images-empty').toggleClass('hidden', $photos.find(IMAGES_ITEM).length > 0);
                                     toastr.success(response.data.message);
                                 } else {
                                     toastr.warning(response.data.message);

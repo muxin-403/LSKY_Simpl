@@ -2,12 +2,12 @@
 
 <x-app-layout>
     <div class="my-6 md:my-9">
-        <p class="mb-3 font-semibold text-lg text-ink">用户设置</p>
+        <h2 class="ls-section-title">账号与上传偏好</h2>
         <form action="{{ route('settings.update') }}" method="POST">
             @csrf
-            <div class="overflow-hidden sm:rounded-md shadow-card">
-                <div class="px-3 py-4 bg-surface sm:p-6">
-                    <div class="grid grid-cols-6 gap-6">
+            <div class="ls-card">
+                <div class="p-4 sm:p-6">
+                    <div class="grid grid-cols-6 gap-4 sm:gap-5">
                         <div class="col-span-6 sm:col-span-3">
                             <label for="email" class="block text-sm font-medium text-ink">邮箱</label>
                             <x-input type="text" id="email" autocomplete="email" value="{{ Auth::user()->email }}" disabled readonly/>
@@ -51,31 +51,30 @@
                             <x-input type="url" name="url" id="url" autocomplete="url" value="{{ Auth::user()->url }}" placeholder="个人主页地址，http(s)://"/>
                         </div>
 
-                        <div class="col-span-6">
+                        <div class="col-span-6 sm:col-span-3">
                             <label for="password" class="block text-sm font-medium text-ink">密码</label>
                             <x-input type="password" name="password" id="password" placeholder="不修改请留空" autocomplete="new-password" />
                         </div>
 
-                        <div class="col-span-6">
+                        <div class="col-span-6 sm:col-span-3">
                             <label for="password_confirmation" class="block text-sm font-medium text-ink">确认密码</label>
                             <x-input type="password" name="password_confirmation" id="password_confirmation" placeholder="再次输入新密码" autocomplete="new-password" />
                         </div>
 
                         <div class="col-span-6">
-                            <x-fieldset title="是否自动清除预览" faq="设置上传时，文件上传完成以后是否自动清除预览图片">
-                                <x-fieldset-radio id="is_auto_clear_preview_yes" name="configs[is_auto_clear_preview]" value="1" :checked="Auth::user()->configs->get('is_auto_clear_preview')">是</x-fieldset-radio>
-                                <x-fieldset-radio id="is_auto_clear_preview_no" name="configs[is_auto_clear_preview]" value="0" :checked="! Auth::user()->configs->get('is_auto_clear_preview')">否</x-fieldset-radio>
+                            <x-fieldset title="自动清除预览" faq="上传成功后从队列中移除图片">
+                                <x-switch name="configs[is_auto_clear_preview]" value="1" aria-label="自动清除预览" :checked="(bool) Auth::user()->configs->get('is_auto_clear_preview')" />
                             </x-fieldset>
                         </div>
 
                         <div class="col-span-6">
-                            <x-fieldset title="图片粘贴后动作" faq="设置上传页面粘贴图片后的动作">
+                            <x-fieldset title="粘贴图片后">
                                 <x-fieldset-radio id="pasted_action_upload" name="configs[pasted_action]" value="{{ \App\Enums\PastedAction::Upload }}" :checked="Auth::user()->configs->get('pasted_action') == \App\Enums\PastedAction::Upload">直接上传</x-fieldset-radio>
                                 <x-fieldset-radio id="pasted_action_waiting" name="configs[pasted_action]" value="{{ \App\Enums\PastedAction::Waiting }}" :checked="Auth::user()->configs->get('pasted_action') == \App\Enums\PastedAction::Waiting">等待上传</x-fieldset-radio>
                             </x-fieldset>
                         </div>
                     </div>
-                    <div class="px-4 py-3 text-right sm:px-6">
+                    <div class="pt-5 text-right">
                         <x-button>保存设置</x-button>
                     </div>
                 </div>
@@ -84,9 +83,9 @@
 
         {{-- 批量导出：标题排在外面（与上面「用户设置」同款）；卡片本体不放进那个 settings.update 表单
              （页面脚本按 form 选择器统一接管提交） --}}
-        <p class="mt-6 mb-3 font-semibold text-lg text-ink">批量导出</p>
-        <div class="overflow-hidden sm:rounded-md shadow-card">
-            <div class="px-3 py-4 bg-surface sm:p-6">
+        <h2 class="ls-section-title mt-6">批量导出</h2>
+        <div class="ls-card">
+            <div class="p-4 sm:p-6">
                 @php
                     // 下拉选项先在服务端拼好（含每项的数量），前端只负责渲染与交互
                     $albumOptions = [['v' => '0', 't' => '未分类 ('.$uncategorizedNum.')']];
@@ -174,7 +173,7 @@
                         <p>· 图片较多时下载比较久，大批量导出请预留充足时间。导出时的下载行为可能因文件大小和浏览器不同而略有差异。</p>
                     </div>
                 </div>
-                <div class="px-4 py-3 text-right sm:px-6">
+                <div class="pt-5 text-right">
                     <x-button type="button" id="export-submit">导出</x-button>
                 </div>
             </div>

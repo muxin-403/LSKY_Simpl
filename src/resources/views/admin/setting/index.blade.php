@@ -6,9 +6,9 @@
 
 <x-app-layout>
     <div class="my-6 md:my-9">
-        <p class="mb-3 font-semibold text-lg text-ink">通用</p>
+        <p class="ls-section-title">通用</p>
         <form action="{{ route('admin.settings.save') }}">
-            <div class="relative p-4 rounded-md bg-surface mb-8 space-y-4 shadow-card">
+            <div class="ls-card relative p-4 sm:p-5 mb-6 space-y-4">
                 <div>
                     <label for="app_name" class="block text-sm font-medium text-ink"><span class="text-danger">*</span>应用名称</label>
                     <x-input type="text" name="app_name" id="app_name" value="{{ $configs->get('app_name') }}" placeholder="请输入应用名称"/>
@@ -36,9 +36,9 @@
             </div>
         </form>
 
-        <p class="mb-3 font-semibold text-lg text-ink">控制</p>
+        <p class="ls-section-title">控制</p>
         <form action="{{ route('admin.settings.save') }}">
-            <div class="relative p-4 rounded-md bg-surface mb-8 space-y-4 shadow-card">
+            <div class="ls-card relative p-4 sm:p-5 mb-6 space-y-4">
                 <x-fieldset title="是否启用注册" faq="启用或关闭系统注册功能">
                     <x-switch name="is_enable_registration" value="1" :checked="(bool) $configs->get('is_enable_registration')" />
                 </x-fieldset>
@@ -57,9 +57,9 @@
             </div>
         </form>
 
-        <p class="mb-3 font-semibold text-lg text-ink">用户</p>
+        <p class="ls-section-title">用户</p>
         <form action="{{ route('admin.settings.save') }}">
-            <div class="relative p-4 rounded-md bg-surface mb-8 space-y-4 shadow-card">
+            <div class="ls-card relative p-4 sm:p-5 mb-6 space-y-4">
                 <div>
                     <label for="user_initial_capacity" class="block text-sm font-medium text-ink">用户初始容量</label>
                     <x-capacity-input name="user_initial_capacity" id="user_initial_capacity" :value="$configs->get('user_initial_capacity')" />
@@ -71,8 +71,8 @@
             </div>
         </form>
 
-        <p class="mb-3 font-semibold text-lg text-ink">邮件配置</p>
-        <div class="relative p-4 rounded-md bg-surface mb-8 space-y-4 shadow-card">
+        <p class="ls-section-title">邮件配置</p>
+        <div class="ls-card relative p-4 sm:p-5 mb-6 space-y-4">
             <x-fieldset title="发信驱动">
                 <x-fieldset-radio id="mail[default]" name="mail[default]" data-select="mailer" value="smtp" checked>SMTP</x-fieldset-radio>
             </x-fieldset>
@@ -116,15 +116,15 @@
                     <input type="hidden" name="mail[mailers][smtp][transport]" value="smtp">
 
                     <div class="text-right">
-                        <x-button type="button" id="mail-test" class="bg-yellow-500">测试</x-button>
+                        <x-button type="button" id="mail-test" secondary>测试</x-button>
                         <x-button type="submit">保存更改</x-button>
                     </div>
                 </form>
             </div>
         </div>
 
-        <p class="mb-3 font-semibold text-lg text-ink">关于</p>
-        <div class="relative p-4 rounded-md bg-surface mb-8 shadow-card">
+        <p class="ls-section-title">关于</p>
+        <div class="ls-card relative p-4 mb-6">
             {{-- fork 2026-10-09：第一行品牌区（LOGO 图案 + 站点名，读站点配置、不写死；与登录页同一张图）。
                  尺寸走 inline style 的 26px（= 原来 24px 的 +10%，产物 app.css 里没有 26px 对应的工具类）；
                  图标与站名的间隙由 gap-2(8px) 收到 gap-1(4px)（原来那 8px 看起来「像多了个空格」）。 --}}

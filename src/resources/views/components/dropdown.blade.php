@@ -8,7 +8,7 @@
     'labelledby' => null,
 ])
 
-<div class="relative" x-data="{ open: false }" @click.outside="open = false" x-cloak>
+<div class="relative" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="open = false" x-cloak>
     <div @click="open = ! open">
         {{ $trigger }}
     </div>

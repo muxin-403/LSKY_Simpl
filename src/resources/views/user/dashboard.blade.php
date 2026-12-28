@@ -7,10 +7,10 @@
     $usedKb = $storage['total'];
     $capacityKb = (int) $user->capacity;
     $cards = [
-        ['图片数量', $user->image_num, 'fa-images'],
-        ['使用存储', \App\Utils::sizeDisplay($usedKb * 1024), 'fa-database'],
-        ['可用存储', \App\Utils::sizeDisplay($capacityKb === -1 ? -1024 : max(0, $capacityKb - $usedKb) * 1024, true), 'fa-hdd'],
-        ['总存储', \App\Utils::sizeDisplay($capacityKb * 1024, true), 'fa-server'],
+        ['图片数量', $user->image_num, 'Photos'],
+        ['使用存储', \App\Utils::sizeDisplay($usedKb * 1024), 'AppData'],
+        ['可用存储', \App\Utils::sizeDisplay($capacityKb === -1 ? -1024 : max(0, $capacityKb - $usedKb) * 1024, true), 'CloudCloudDrive'],
+        ['总存储', \App\Utils::sizeDisplay($capacityKb * 1024, true), 'Data'],
     ];
     // 存储用量进度（capacity 单位是 KB；容量为 0 时不做除法）
     $usedPercent = $capacityKb > 0
@@ -30,12 +30,12 @@
 <x-app-layout>
     <div class="my-6 md:my-9 space-y-4 md:space-y-6">
         {{-- ① 概览数字 --}}
-        <div class="grid grid-cols-2 xl:grid-cols-4 gap-3 md:gap-4">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
             @foreach($cards as [$label, $value, $icon])
-                <div class="bg-surface rounded-xl p-4 shadow-card">
+                <div class="ls-card ls-stat">
                     <div class="flex items-center gap-2.5">
-                        <span class="w-8 h-8 rounded-lg bg-brand-soft text-brand flex items-center justify-center shrink-0">
-                            <i class="fas {{ $icon }} text-[13.5px]"></i>
+                        <span class="ls-stat-icon">
+                            <x-miuix-icon :name="$icon" />
                         </span>
                         <p class="text-ink-2 text-[13.5px] truncate">{{ $label }}</p>
                     </div>
@@ -45,7 +45,7 @@
         </div>
 
         {{-- ② 存储用量（侧栏折叠时那块容量信息会藏起来，这里正好补上） --}}
-        <div class="bg-surface rounded-xl p-4 md:p-5 shadow-card">
+        <div class="ls-card p-4 md:p-5">
             <div class="flex items-center justify-between gap-4">
                 <p class="text-ink text-[14px] font-semibold">存储用量</p>
                 <p class="text-ink-3 text-[13.5px] tabular-nums">

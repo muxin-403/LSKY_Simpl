@@ -311,6 +311,7 @@ console.log('\n[A. 静态] 钉住的产物没被碰');
 
 // ================================================================ B. 行为（jsdom）
 const JQUERY_SRC = fs.readFileSync(path.join(here, 'node_modules/jquery/dist/jquery.js'), 'utf8');
+const SIZE_DISPLAY_SRC = read('public', 'js', 'size-display.js');
 
 function inlineScripts() {
     const tail = blade.slice(blade.indexOf("@push('scripts')"));
@@ -439,7 +440,6 @@ function boot({ gridItems = 1, putStatus = true, postStatus = true, swalConfirme
     };
     window.Swal = { fire: (opts) => { calls.swals.push(opts || {}); return Promise.resolve({ isConfirmed: swalConfirmed }); } };
     window.utils = {
-        formatSize: (bytes) => `${bytes} B`,
         isMobile: () => false,
         setCapacityProgress() {},
         infiniteScroll(selector, options) {
@@ -449,6 +449,7 @@ function boot({ gridItems = 1, putStatus = true, postStatus = true, swalConfirme
         },
     };
 
+    window.eval(SIZE_DISPLAY_SRC);
     window.eval(inlineScripts().join('\n') + `
         window.__t = { methods, ds, toggleTagFilter, getTags() { return allTags; }, getSelectedTagIds() { return selectedTagIds; } };
     `);

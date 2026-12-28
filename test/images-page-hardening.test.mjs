@@ -26,6 +26,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const srcRoot = path.resolve(here, '..', 'src');
 const read = (p) => fs.readFileSync(p, 'utf8');
 const JQUERY_SRC = read(path.join(here, 'node_modules/jquery/dist/jquery.js'));
+const SIZE_DISPLAY_SRC = read(path.join(srcRoot, 'public/js/size-display.js'));
 const BLADE = read(path.join(srcRoot, 'resources/views/user/images.blade.php'));
 
 let pass = 0;
@@ -84,7 +85,7 @@ const bootWindow = () => {
     const { window } = dom;
     window.eval(JQUERY_SRC);
     window.escapeHtml = window.eval(`(${extractEscapeHtml()})`);
-    window.utils = { formatSize: () => '1.00 MB' };
+    window.eval(SIZE_DISPLAY_SRC);
     window.cardTagsHtml = () => '';
     return { dom, window };
 };

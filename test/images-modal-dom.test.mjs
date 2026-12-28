@@ -26,6 +26,7 @@ const SRC = path.join(here, '..', 'src');
 const blade = fs.readFileSync(path.join(SRC, 'resources', 'views', 'user', 'images.blade.php'), 'utf8');
 // app.js 用来核对那条共用 click 委托的判据（F14 起已收窄到插件自己那条哨兵的专属类）
 const appJs = fs.readFileSync(path.join(SRC, 'resources', 'js', 'app.js'), 'utf8');
+const sizeDisplayJs = fs.readFileSync(path.join(SRC, 'public', 'js', 'size-display.js'), 'utf8');
 const JQUERY_SRC = fs.readFileSync(path.join(here, 'node_modules/jquery/dist/jquery.js'), 'utf8');
 
 // 三段内联脚本（按出现顺序）；blade 表达式换成桩串（route() 之类）
@@ -62,6 +63,7 @@ function boot({ putResponse = { status: true, message: '移动成功' },
                 swalConfirmed = false } = {}) {
     const dom = new JSDOM(`<!DOCTYPE html><html><body>
         <span id="header-title"></span>
+        <div id="images-empty" class="hidden"></div>
         <div id="images-scroll"><div id="images-grid">
             <a class="images-item" data-id="7" href="javascript:void(0)"
                data-json='${JSON.stringify(IMAGE).replace(/'/g, '&#39;')}'>
@@ -75,6 +77,7 @@ function boot({ putResponse = { status: true, message: '移动成功' },
         <a data-operate="detail" class="hidden" href="javascript:void(0)">详细信息</a>
         <a data-operate="refresh" class="hidden" href="javascript:void(0)">刷新</a>
         <input id="search">
+        <script type="text/html" id="images-item-tpl">${tpl('images-item-tpl')}</script>
         <script type="text/html" id="image-detail-tpl">${tpl('image-detail-tpl')}</script>
         <script type="text/html" id="movements-container-tpl">${tpl('movements-container-tpl')}</script>
         <script type="text/html" id="movements-album-item-tpl">${tpl('movements-album-item-tpl')}</script>
@@ -125,7 +128,6 @@ function boot({ putResponse = { status: true, message: '移动成功' },
     };
     window.Swal = { fire: () => Promise.resolve({ isConfirmed: swalConfirmed }) };
     window.utils = {
-        formatSize: (bytes) => `${bytes} B`,
         isMobile: () => false,
         setCapacityProgress() {},
         infiniteScroll(selector, options) {
@@ -139,6 +141,8 @@ function boot({ putResponse = { status: true, message: '移动成功' },
             };
         },
     };
+
+    window.eval(sizeDisplayJs);
 
     // jsdom 的 window.eval 每次都是独立的词法作用域（浏览器里 classic script 之间共享全局词法
     // 环境的行为在 vm 里没有），所以三段脚本拼成一个源一起跑，并在同一作用域里把内部引用抛出来。
@@ -162,6 +166,24 @@ function check(name, pass, detail = '') {
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+{
+    const { $, calls } = boot();
+    const { options } = calls.infiniteScroll.find(scroll => scroll.selector === '#images-scroll');
+    const state = { finished: false };
+    $('#images-grid').empty();
+    options.complete.call(state);
+    check('请求失败后空图库提示保持隐藏，允许重试', $('#images-empty').hasClass('hidden'));
+
+    const load = data => {
+        options.success.call(state, { status: true, data: { images: { data, current_page: 1, last_page: 1 } } });
+        options.complete.call(state);
+    };
+    load([]);
+    check('首次成功加载空列表后显示上传入口', !$('#images-empty').hasClass('hidden'));
+    load([IMAGE]);
+    check('加载图片后隐藏空状态', $('#images-grid .images-item').length === 1 && $('#images-empty').hasClass('hidden'));
+}
 
 // ================================================================ 移动到相册
 console.log('\n[移动到相册] 弹窗路径走通，抽屉一点没碰');
@@ -272,7 +294,8 @@ console.log('\n[详细信息] 弹窗路径 + 字段顺序（上传时间第一�
         labels.slice(2).join(' / '));
     check('小缩略图用的是 thumb_url', $('#image-detail-content img').attr('src') === IMAGE.thumb_url);
     check('值是渲染后的真实内容（不是占位符）',
-        $('#image-detail-content').text().includes('2026-09-01 10:00:00') && $('#image-detail-content').text().includes('2097152 B')
+        $('#image-detail-content').text().includes('2026-09-01 10:00:00')
+        && $('#image-detail-content [data-size-bytes="2097152"]').text() === '2.00 MB'
         && ! $('#image-detail-content').text().includes('__'));
     check('标签 13px、值 14px（text-[13px] / text-[14px]）',
         $('#image-detail-content dt').first().attr('class').includes('text-[13px]')

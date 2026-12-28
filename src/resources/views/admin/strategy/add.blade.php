@@ -6,8 +6,8 @@
 
         <div class="md:mt-0 md:col-span-2">
             <form action="{{ route('admin.strategy.create') }}" method="POST">
-                <div class="overflow-hidden rounded-md">
-                    <div class="px-4 py-5 bg-surface sm:p-6 space-y-4 shadow-card">
+                <div class="ls-card overflow-hidden">
+                    <div class="px-4 py-5 bg-surface sm:p-6 space-y-4">
                         <div class="col-span-6">
                             {{-- 原来这里是原生 <select multiple>：桌面要按住 Ctrl/⌘ 才好多选、手机上基本选不动。
                                  现改成打勾清单（一行一个组，点一下勾上/取消）；组多时框内滚动。
@@ -85,7 +85,7 @@
 
                     </div>
                     <div class="px-4 py-3 bg-surface-2 text-right sm:px-6">
-                        <x-button type="button" class="bg-surface-2" onclick="history.go(-1)">取消</x-button>
+                        <x-button type="button" secondary onclick="history.go(-1)">取消</x-button>
                         <x-button>确认创建</x-button>
                     </div>
                 </div>
