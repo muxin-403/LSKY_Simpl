@@ -362,12 +362,15 @@ RUN printf '%s\n' \
 #     「POST 数据最大限制」显示的就是它）
 #   · upload_max_filesize 100M → **512M**（2026-10-05 追加：单个上传文件的上限也抬到 512M；它必须 ≤ post_max_size）
 #   · max_execution_time 维持原来的 **600S 不动**（2026-10-05 定：不要改成 300；CLI 下 ini_get 恒为 0，只有 Web 侧吃这个值）
+# redis 6.4.0 新增 phpser 配置项，安装器 2.12.0 会把 lz4 的回答传给 phpser。
+# 固定使用已验证的 6.3.0，扩展安装失败时直接终止本层构建。
 RUN apt-get update && \
     apt-get install -y gettext && \
     apt-get clean && rm -rf /var/cache/apt/* && rm -rf /var/lib/apt/lists/* && rm -rf /tmp/*  && \
     a2enmod rewrite && chmod +x /usr/local/bin/install-php-extensions && \
-    install-php-extensions imagick bcmath pdo_mysql pdo_pgsql redis ftp && \
-    \
+    install-php-extensions imagick bcmath pdo_mysql pdo_pgsql redis-6.3.0 ftp
+
+RUN set -e; \
     { \
     echo 'post_max_size = 512M;';\
     echo 'upload_max_filesize = 512M;';\
