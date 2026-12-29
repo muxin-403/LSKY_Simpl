@@ -95,6 +95,11 @@ class Image extends Model
 
     protected ?Filesystem $filesystem = null;
 
+    public function contentCacheKey(): string
+    {
+        return 'image_raw_'.$this->key;
+    }
+
     protected static function booted()
     {
         static::creating(function (self $image) {
@@ -117,7 +122,8 @@ class Image extends Model
                     $image->filesystem()->delete($image->pathname);
                     @unlink(public_path($image->getThumbnailPathname()));
                     // 删除缓存
-                    Cache::forget("image_{$image->key}");
+                    Cache::forget($image->contentCacheKey());
+                    Cache::forget('image_'.$image->key);
                 } catch (\Throwable $e) {
                     Utils::e($e, '删除物理文件时发生异常');
                 }

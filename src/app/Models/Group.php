@@ -53,8 +53,7 @@ class Group extends Model
      * accessor；组配置没有缓存层（Utils 的 Cache::rememberForever('configs') 只缓存
      * configs 表的系统配置，与组无关）。
      *
-     * 作用域：只滤掉「可上传后缀」这一个键里的 svg/svgz（大小写不敏感），其它配置键、
-     * 其它后缀、顺序、标量型配置、不传 stored 的默认值路径全部逐字不变；
+     * 过滤可上传后缀里的 svg/svgz（大小写不敏感）和已停用的原图处理配置。
      * 非 collection 的读取结果（如 configs 为 NULL）原样返回，与改动前一致。
      *
      * @param  mixed  $value
@@ -77,21 +76,9 @@ class Group extends Model
             )));
         }
 
-        return $configs;
+        // 老角色组可能仍有已停用的图片处理选项，下次保存时一并清理。
+        return $configs->except(['image_save_quality', 'image_save_format', 'is_enable_watermark', 'watermark_configs']);
     }
-
-    const POSITIONS = [
-        'top-left' => '左上角',
-        'top' => '上中',
-        'top-right' => '右上角',
-        'left' => '左边',
-        'center' => '中间',
-        'right' => '右边',
-        'bottom-left' => '左下角',
-        'bottom' => '下中',
-        'bottom-right' => '右下角',
-        'tiled' => '平铺',
-    ];
 
     const SCENES = [
         'porn' => '智能鉴黄',

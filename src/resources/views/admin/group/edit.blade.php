@@ -15,9 +15,6 @@
                 <li class="group">
                     <a data-target="protection" href="javascript:void(0)" class="block rounded-t-lg px-3 py-2 bg-surface-3 group-hover:bg-surface">图片代理</a>
                 </li>
-                <li class="group">
-                    <a data-target="watermark" href="javascript:void(0)" class="block rounded-t-lg px-3 py-2 bg-surface-3 group-hover:bg-surface">水印配置</a>
-                </li>
             </ul>
             <form action="{{ route('admin.group.update', ['id' => $group->id]) }}" method="POST">
                 <div class="ls-card overflow-hidden">
@@ -79,21 +76,6 @@
                             <div class="col-span-6 sm:col-span-3">
                                 <label for="file_naming_rule" class="block text-sm font-medium text-ink"><span class="text-danger">*</span>文件命名规则</label>
                                 <x-input type="text" name="configs[file_naming_rule]" id="file_naming_rule" autocomplete="file_naming_rule" placeholder="请输入文件命名规则" value="{{ $group->configs->get('file_naming_rule') }}" />
-                            </div>
-
-                            <div class="col-span-6 sm:col-span-3">
-                                <label for="image_save_quality" class="block text-sm font-medium text-ink">图片保存质量</label>
-                                <x-input type="number" name="configs[image_save_quality]" id="image_save_quality" autocomplete="path_naming_rule" placeholder="请输入图片保存质量" value="{{ $group->configs->get('image_save_quality', 100) }}" />
-                            </div>
-
-                            <div class="col-span-6 sm:col-span-3">
-                                <label for="image_save_format" class="block text-sm font-medium text-ink">图片转换格式</label>
-                                <x-select id="configs[image_save_format]" name="configs[image_save_format]" autocomplete="image_save_format">
-                                    <option value="">不转换格式</option>
-                                    @foreach($default->get('accepted_file_suffixes') as $extension)
-                                        <option value="{{ strtolower($extension) }}" @selected($group->configs->get('image_save_format') === $extension)>{{ strtoupper($extension) }}</option>
-                                    @endforeach
-                                </x-select>
                             </div>
 
                             <div class="col-span-6">
@@ -220,105 +202,6 @@
                             <a href="javascript:void(0)" id="clear-cache" class="text-sm text-danger">
                                 <i class="fas fa-trash text-xs"></i> <span>清除缓存</span>
                             </a>
-                        </div>
-
-                        <div data-tab="watermark" class="hidden grid grid-cols-6 gap-6">
-                            <p class="mb-3 text-danger text-sm"><i class="fas fa-exclamation"></i> 开启水印功能前请注意考虑图片版权问题。</p>
-                            <div class="col-span-6 mb-4">
-                                <x-fieldset title="开启水印" faq="请注意，水印模式为动态生成时，会在图片被访问时实时绘制（所有图片都由本站代理输出，无需额外开关）。">
-                                    <x-switch id="configs[is_enable_watermark]" name="configs[is_enable_watermark]" value="1" :checked="(bool)$group->configs->get('is_enable_watermark')"></x-switch>
-                                </x-fieldset>
-                                <div class="col-span-6 mt-4 mb-4">
-                                    <x-fieldset title="水印模式">
-                                        <x-fieldset-radio id="configs[watermark_configs][mode]_overlay" name="configs[watermark_configs][mode]" value="{{ \App\Enums\Watermark\Mode::Overlay }}" :checked="($group->configs['watermark_configs']['mode'] ?? '') == \App\Enums\Watermark\Mode::Overlay">覆盖原图</x-fieldset-radio>
-                                        <x-fieldset-radio id="configs[watermark_configs][mode]_dynamic" name="configs[watermark_configs][mode]" value="{{ \App\Enums\Watermark\Mode::Dynamic }}" :checked="($group->configs['watermark_configs']['mode'] ?? '') == \App\Enums\Watermark\Mode::Dynamic">动态生成</x-fieldset-radio>
-                                    </x-fieldset>
-                                </div>
-                                <div class="col-span-6 mt-4 mb-4">
-                                    <x-fieldset title="水印类型">
-                                        <x-fieldset-radio id="configs[watermark_configs][driver]_font" name="configs[watermark_configs][driver]" data-select="watermark" value="font" :checked="($group->configs['watermark_configs']['driver'] ?? '') === 'font'">文字水印</x-fieldset-radio>
-                                        <x-fieldset-radio id="configs[watermark_configs][driver]_image" name="configs[watermark_configs][driver]" data-select="watermark" value="image" :checked="($group->configs['watermark_configs']['driver'] ?? '') === 'image'">图片水印</x-fieldset-radio>
-                                    </x-fieldset>
-                                </div>
-                                <div class="mb-4 hidden" data-watermark-driver="font">
-                                    <div class="col-span-6 sm:col-span-3 mb-4">
-                                        <label for="configs[watermark_configs][drivers][font][font]" class="block text-sm font-medium text-ink"><span class="text-danger">*</span>字体文件</label>
-                                        <x-input type="text" name="configs[watermark_configs][drivers][font][font]" id="configs[watermark_configs][drivers][font][font]" autocomplete="text" placeholder="请输入字体文件路径，例如：fonts/lsky.ttf" value="{{ $group->configs['watermark_configs']['drivers']['font']['font'] ?? '' }}" />
-                                        <small class="text-yellow-500">请将字体文件放置 {{ storage_path('app/public') }} 目录下</small>
-                                    </div>
-                                    <div class="col-span-6 sm:col-span-3 mb-4">
-                                        <label for="configs[watermark_configs][drivers][font][position]" class="block text-sm font-medium text-ink"><span class="text-danger">*</span>水印位置</label>
-                                        <x-select id="configs[watermark_configs][drivers][font][position]" name="configs[watermark_configs][drivers][font][position]" autocomplete="position">
-                                            @foreach($positions as $key => $position)
-                                                <option value="{{ $key }}" {{ ($group->configs['watermark_configs']['drivers']['font']['position'] ?? '') === $key ? 'selected' : '' }}>{{ $position }}</option>
-                                            @endforeach
-                                        </x-select>
-                                    </div>
-                                    <div class="col-span-6 sm:col-span-3 mb-4">
-                                        <label for="configs[watermark_configs][drivers][font][text]" class="block text-sm font-medium text-ink"><span class="text-danger">*</span>水印文字</label>
-                                        <x-input type="text" name="configs[watermark_configs][drivers][font][text]" id="configs[watermark_configs][drivers][font][text]" autocomplete="text" placeholder="请输入水印文字" value="{{ $group->configs['watermark_configs']['drivers']['font']['text'] ?? '' }}" />
-                                    </div>
-                                    <div class="col-span-6 sm:col-span-3 mb-4">
-                                        <label for="configs[watermark_configs][drivers][font][color]" class="block text-sm font-medium text-ink">字体颜色</label>
-                                        <x-input type="text" name="configs[watermark_configs][drivers][font][color]" id="configs[watermark_configs][drivers][font][color]" autocomplete="color" placeholder="请输入字体颜色，例如：#ffffff" value="{{ $group->configs['watermark_configs']['drivers']['font']['color'] ?? '' }}" />
-                                    </div>
-                                    <div class="col-span-6 sm:col-span-3 mb-4">
-                                        <label for="configs[watermark_configs][drivers][font][size]" class="block text-sm font-medium text-ink">字体大小</label>
-                                        <x-input type="number" name="configs[watermark_configs][drivers][font][size]" id="configs[watermark_configs][drivers][font][size]" autocomplete="size" placeholder="请输入字体大小，默认 14" value="{{ $group->configs['watermark_configs']['drivers']['font']['size'] ?? '' }}" />
-                                    </div>
-                                    <div class="col-span-6 sm:col-span-3 mb-4">
-                                        <label for="configs[watermark_configs][drivers][font][angle]" class="block text-sm font-medium text-ink">旋转角度</label>
-                                        <x-input type="number" name="configs[watermark_configs][drivers][font][angle]" id="configs[watermark_configs][drivers][font][angle]" autocomplete="angle" placeholder="请输入旋转角度，默认 0，可以为" value="{{ $group->configs['watermark_configs']['drivers']['font']['angle'] ?? '' }}" />
-                                    </div>
-                                    <div class="col-span-6 sm:col-span-3 mb-4">
-                                        <label for="configs[watermark_configs][drivers][font][x]" class="block text-sm font-medium text-ink">X轴偏移量</label>
-                                        <x-input type="number" name="configs[watermark_configs][drivers][font][x]" id="configs[watermark_configs][drivers][font][x]" autocomplete="x" placeholder="X轴偏移量" value="{{ $group->configs['watermark_configs']['drivers']['font']['x'] ?? '' }}" />
-                                    </div>
-                                    <div class="col-span-6 sm:col-span-3 mb-4">
-                                        <label for="configs[watermark_configs][drivers][font][y]" class="block text-sm font-medium text-ink">Y轴偏移量</label>
-                                        <x-input type="number" name="configs[watermark_configs][drivers][font][y]" id="configs[watermark_configs][drivers][font][y]" autocomplete="y" placeholder="Y轴偏移量" value="{{ $group->configs['watermark_configs']['drivers']['font']['y'] ?? '' }}" />
-                                    </div>
-                                </div>
-                                <div class="mb-4 hidden" data-watermark-driver="image">
-                                    <div class="col-span-6 sm:col-span-3 mb-4">
-                                        <label for="configs[watermark_configs][drivers][image][image]" class="block text-sm font-medium text-ink"><span class="text-danger">*</span>水印图片</label>
-                                        <x-input type="text" name="configs[watermark_configs][drivers][image][image]" id="configs[watermark_configs][drivers][image][image]" autocomplete="image" placeholder="请输入水印路径，例如：images/lsky.png" value="{{ $group->configs['watermark_configs']['drivers']['image']['image'] ?? '' }}" />
-                                        <small class="text-yellow-500">请将水印图片放置 {{ storage_path('app/public') }} 目录下</small>
-                                    </div>
-                                    <div class="col-span-6 sm:col-span-3 mb-4">
-                                        <label for="configs[watermark_configs][drivers][image][position]" class="block text-sm font-medium text-ink"><span class="text-danger">*</span>水印位置</label>
-                                        <x-select id="configs[watermark_configs][drivers][image][position]" name="configs[watermark_configs][drivers][image][position]" autocomplete="position">
-                                            @foreach($positions as $key => $position)
-                                                <option value="{{ $key }}" {{ ($group->configs['watermark_configs']['drivers']['image']['position'] ?? '') === $key ? 'selected' : '' }}>{{ $position }}</option>
-                                            @endforeach
-                                        </x-select>
-                                    </div>
-                                    <div class="col-span-6 sm:col-span-3 mb-4">
-                                        <label for="configs[watermark_configs][drivers][image][width]" class="block text-sm font-medium text-ink">图片宽度</label>
-                                        <x-input type="number" name="configs[watermark_configs][drivers][image][width]" id="configs[watermark_configs][drivers][image][width]" autocomplete="width" placeholder="请输入水印图片宽度" value="{{ $group->configs['watermark_configs']['drivers']['image']['width'] ?? '' }}" />
-                                    </div>
-                                    <div class="col-span-6 sm:col-span-3 mb-4">
-                                        <label for="configs[watermark_configs][drivers][image][height]" class="block text-sm font-medium text-ink">图片高度</label>
-                                        <x-input type="number" name="configs[watermark_configs][drivers][image][height]" id="configs[watermark_configs][drivers][image][height]" autocomplete="height" placeholder="请输入水印图片高度" value="{{ $group->configs['watermark_configs']['drivers']['image']['height'] ?? '' }}" />
-                                    </div>
-                                    <div class="col-span-6 sm:col-span-3 mb-4">
-                                        <label for="configs[watermark_configs][drivers][image][opacity]" class="block text-sm font-medium text-ink">不透明度</label>
-                                        <x-input type="number" name="configs[watermark_configs][drivers][image][opacity]" id="configs[watermark_configs][drivers][image][opacity]" autocomplete="opacity" placeholder="请输入不透明度，取值 0 - 100" value="{{ $group->configs['watermark_configs']['drivers']['image']['opacity'] ?? '' }}" />
-                                    </div>
-                                    <div class="col-span-6 sm:col-span-3 mb-4">
-                                        <label for="configs[watermark_configs][drivers][image][rotate]" class="block text-sm font-medium text-ink">旋转角度</label>
-                                        <x-input type="number" name="configs[watermark_configs][drivers][image][rotate]" id="configs[watermark_configs][drivers][image][rotate]" autocomplete="rotate" placeholder="请输入旋转角度，默认 0" value="{{ $group->configs['watermark_configs']['drivers']['image']['rotate'] ?? '' }}" />
-                                    </div>
-                                    <div class="col-span-6 sm:col-span-3 mb-4">
-                                        <label for="configs[watermark_configs][drivers][image][x]" class="block text-sm font-medium text-ink">X轴偏移量</label>
-                                        <x-input type="number" name="configs[watermark_configs][drivers][image][x]" id="configs[watermark_configs][drivers][image][x]" autocomplete="x" placeholder="X轴偏移量" value="{{ $group->configs['watermark_configs']['drivers']['image']['x'] ?? '' }}" />
-                                    </div>
-                                    <div class="col-span-6 sm:col-span-3 mb-4">
-                                        <label for="configs[watermark_configs][drivers][image][y]" class="block text-sm font-medium text-ink">Y轴偏移量</label>
-                                        <x-input type="number" name="configs[watermark_configs][drivers][image][y]" id="configs[watermark_configs][drivers][image][y]" autocomplete="y" placeholder="Y轴偏移量" value="{{ $group->configs['watermark_configs']['drivers']['image']['y'] ?? '' }}" />
-                                    </div>
-                                </div>
-                            </div>
                         </div>
                     </div>
                     <div class="px-4 py-3 bg-surface-2 text-right sm:px-6">

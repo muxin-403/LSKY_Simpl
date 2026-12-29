@@ -25,6 +25,15 @@ mix.copy('node_modules/blueimp-file-upload/js/jquery.iframe-transport.js', 'publ
 mix.copy('node_modules/blueimp-file-upload/js/jquery.fileupload.js', 'public/js/blueimp-file-upload');
 mix.copy('node_modules/blueimp-load-image/js/load-image.all.min.js', 'public/js/blueimp-load-image')
 
+// 以相对路径部署模块 Worker 和 libwebp，首次需要转换时才加载编码器。
+mix.copy('resources/js/upload-optimizer.js', 'public/js');
+mix.copy('resources/js/webp-worker.js', 'public/js/webp');
+mix.copy('node_modules/@jsquash/webp/meta.js', 'public/js/webp');
+mix.copy('node_modules/@jsquash/webp/codec/enc/webp_enc.js', 'public/js/webp');
+mix.copy('node_modules/@jsquash/webp/codec/enc/webp_enc.wasm', 'public/js/webp');
+mix.copy('node_modules/@jsquash/webp/LICENSE', 'public/js/webp/LICENSE.txt');
+mix.copy('node_modules/@jsquash/webp/codec/LICENSE.codec.md', 'public/js/webp');
+
 // justifiedGallery
 mix.copy('node_modules/justifiedGallery/dist/css/justifiedGallery.min.css', 'public/css/justified-gallery');
 mix.copy('node_modules/justifiedGallery/dist/js/jquery.justifiedGallery.min.js', 'public/js/justified-gallery');

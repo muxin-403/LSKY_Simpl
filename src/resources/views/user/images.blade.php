@@ -615,7 +615,7 @@
 
     {{-- fork：图片裁剪层（Cropper.js v1.6.3）。三个入口共用它：
          ① 看图器工具栏的「裁剪」按钮 ② 选中操作条（单选时才出现）③ 右键 / 长按菜单的「编辑图片」。
-         规则：只有 jpg/jpeg/png 给入口；导出格式跟随原图（png → PNG 无损、jpg/jpeg → JPEG q0.95）；
+         规则：jpg/jpeg/png 可裁剪，裁剪结果与上传页共用浏览器压缩策略。
          结果作为一张**新图**上传，不改动原图。 --}}
     <div id="crop-layer" aria-hidden="true">
         <div class="crop-head">
@@ -954,6 +954,7 @@
         <script src="{{ asset('js/viewer-js/viewer.min.js') }}"></script>
         <script src="{{ asset('js/cropper-js/cropper.min.js') }}?v={{ \App\Utils::assetVersion('js/cropper-js/cropper.min.js') }}"></script>
         <script src="{{ asset('js/dragselect/ds.min.js') }}"></script>
+        <script src="{{ asset('js/upload-optimizer.js') }}" data-worker-url="{{ asset('js/webp/webp-worker.js') }}" data-suffixes="{{ implode(',', $_group->configs->get(\App\Enums\GroupConfigKey::AcceptedFileSuffixes)) }}"></script>
         {{-- fork 补丁：加版本串，避免 iOS/Safari 的启发式缓存把旧版 context-js.js 一直喂给老用户 --}}
         <script src="{{ asset('js/context-js/context-js.js') }}?v={{ \App\Utils::assetVersion('js/context-js/context-js.js') }}"></script>
         <script src="{{ asset('js/clipboard/index.browser.js') }}"></script>
@@ -1226,7 +1227,7 @@
              *   · 右键 / 长按菜单的「编辑图片」
              * 规则（拍板）：
              *   · 只有 jpg/jpeg/png 给入口，其它格式一律不出现；
-             *   · 导出格式跟随原图：png → PNG 无损；jpg/jpeg → JPEG q0.95；
+             *   · 先按原格式导出，再按上传页的体积条件选择是否使用 WebP。
              *   · 不设长边上限（按原图尺寸导出，绝不放大），框选 >30MP 时在标题栏提示体积；
              *   · 结果作为**一张新图**上传（复用 /upload，字段与页面表单一致），不改原图。
              * 坐标注意：桌面 html{zoom:1.1} 下由本页 <style> 给 #crop-layer 套了反向缩放，
@@ -1570,7 +1571,6 @@
                         const d = cropper.getData(true);
                         const mp = (d.width * d.height) / 1e6;
                         text = d.width + ' × ' + d.height + '（约 ' + mp.toFixed(1) + 'MP';
-                        text += current && current.ext === 'png' ? '，无损 PNG' : '';
                         text += '）';
                         if (mp >= 30) { text += ' · 这张比较大，上传要几秒'; }
                     } catch (e) { text = ''; }
@@ -1700,7 +1700,7 @@
                 };
 
                 const doCrop = () => {
-                    if (! cropper || ! current) { return; }
+                    if (! cropper || ! current || $layer().hasClass('is-busy')) { return; }
                     const isPng = current.ext === 'png';
                     const mime = isPng ? 'image/png' : 'image/jpeg';
                     let canvas = null;
@@ -1710,19 +1710,34 @@
                     } catch (e) { canvas = null; }
                     if (! canvas || ! canvas.width || ! canvas.height) { toastr.warning('裁剪失败，请重试'); return; }
                     const base = (current.name || 'image').replace(/\.[^.]*$/, '');
-                    const name = base + (isPng ? '.png' : '.jpg');
-                    const done = (blob) => {
-                        if (! blob) { toastr.warning('导出失败，请重试'); return; }
-                        upload(new File([blob], name, { type: mime }));
+                    const name = base + '.' + current.ext;
+                    const selection = current;
+                    $layer().addClass('is-busy');
+                    const done = async (blob) => {
+                        if (current !== selection) return;
+                        if (! blob) {
+                            $layer().removeClass('is-busy');
+                            toastr.warning('导出失败，请重试');
+                            return;
+                        }
+                        const file = new File([blob], name, { type: mime });
+                        const result = window.optimizeUpload
+                            ? await window.optimizeUpload(file, { canvas }).catch(() => file)
+                            : file;
+                        if (current === selection) upload(result);
                     };
-                    if (typeof canvas.toBlob === 'function') {
-                        canvas.toBlob(done, mime, isPng ? undefined : 0.95);
-                    } else {
+                    try {
+                        if (typeof canvas.toBlob === 'function') {
+                            canvas.toBlob(done, mime, isPng ? undefined : 0.95);
+                            return;
+                        }
                         const dataUrl = canvas.toDataURL(mime, isPng ? undefined : 0.95);
                         const bin = atob(dataUrl.split(',')[1]);
                         const arr = new Uint8Array(bin.length);
                         for (let i = 0; i < bin.length; i++) { arr[i] = bin.charCodeAt(i); }
                         done(new Blob([arr], { type: mime }));
+                    } catch {
+                        done(null);
                     }
                 };
 

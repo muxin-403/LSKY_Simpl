@@ -18,10 +18,6 @@ class GroupRequest extends FormRequest
             return Rule::requiredIf($this->input('configs.is_enable_scan') && $this->input('configs.scan_configs.driver') === $driver);
         };
 
-        $requiredIfWatermark = function ($driver) {
-            return Rule::requiredIf($this->input('configs.is_enable_watermark') && $this->input('configs.watermark_configs.driver') === $driver);
-        };
-
         return [
             'name' => 'required|between:2,30',
             'is_default' => 'boolean',
@@ -34,8 +30,6 @@ class GroupRequest extends FormRequest
             'configs.limit_per_day' => 'required|integer',
             'configs.limit_per_week' => 'required|integer',
             'configs.limit_per_month' => 'required|integer',
-            'configs.image_save_quality' => 'required|min:1|max:100',
-            'configs.image_save_format' => '',
             'configs.path_naming_rule' => 'max:400',
             'configs.file_naming_rule' => 'max:400',
             // fork（F3）：与 config/convention.php 的后缀白名单一致 —— 去掉 svg，任何请求都不能再把 SVG 加回可上传后缀
@@ -64,42 +58,6 @@ class GroupRequest extends FormRequest
             'configs.scan_configs.drivers.nsfwjs.threshold' => [$requiredIfReview('nsfwjs'), 'nullable', 'integer', 'between:1,100'],
 
             'configs.image_cache_ttl' => 'nullable|numeric',
-
-            'configs.is_enable_watermark' => 'boolean',
-            'configs.watermark_configs.mode' => ['in:1,2'],
-            'configs.watermark_configs.driver' => ['exclude_if:configs.is_enable_watermark,false', 'in:font,image'],
-            'configs.watermark_configs.drivers.font.font' => [
-                $requiredIfWatermark('font'),
-                function ($attribute, $value, $fail) {
-                    if (! file_exists(storage_path('app/public/'.$value))) {
-                        $fail('字体文件不存在');
-                    }
-                },
-            ],
-            'configs.watermark_configs.drivers.font.position' => [$requiredIfWatermark('font')],
-            'configs.watermark_configs.drivers.font.text' => [$requiredIfWatermark('font')],
-            'configs.watermark_configs.drivers.font.color' => [$requiredIfWatermark('font')],
-            'configs.watermark_configs.drivers.font.size' => [$requiredIfWatermark('font'), 'nullable', 'integer'],
-            'configs.watermark_configs.drivers.font.angle' => [$requiredIfWatermark('font'), 'nullable', 'integer'],
-            'configs.watermark_configs.drivers.font.x' => [$requiredIfWatermark('font'), 'nullable', 'integer'],
-            'configs.watermark_configs.drivers.font.y' => [$requiredIfWatermark('font'), 'nullable', 'integer'],
-            'configs.watermark_configs.drivers.image.image' => [
-                $requiredIfWatermark('image'),
-                function ($attribute, $value, $fail) {
-                    if (! file_exists(storage_path('app/public/'.$value))) {
-                        $fail('图片文件不存在');
-                    }
-                },
-            ],
-            'configs.watermark_configs.drivers.image.position' => [$requiredIfWatermark('image')],
-            'configs.watermark_configs.drivers.image.width' => [$requiredIfWatermark('image'), 'nullable', 'integer'],
-            'configs.watermark_configs.drivers.image.height' => [$requiredIfWatermark('image'), 'nullable', 'integer'],
-            'configs.watermark_configs.drivers.image.opacity' => [
-                $requiredIfWatermark('image'), 'nullable', 'integer', 'between:0,100',
-            ],
-            'configs.watermark_configs.drivers.image.rotate' => [$requiredIfWatermark('image'), 'nullable', 'integer'],
-            'configs.watermark_configs.drivers.image.x' => [$requiredIfWatermark('image'), 'nullable', 'integer'],
-            'configs.watermark_configs.drivers.image.y' => [$requiredIfWatermark('image'), 'nullable', 'integer'],
         ];
     }
 
@@ -118,8 +76,6 @@ class GroupRequest extends FormRequest
             'configs.limit_per_month' => '每月上传限制',
             'configs.path_naming_rule' => '路径命名规则',
             'configs.file_naming_rule' => '文件命名规则',
-            'configs.image_save_quality' => '图片保存质量',
-            'configs.image_save_format' => '图片保存格式',
             'configs.accepted_file_suffixes' => '允许上传的文件后缀',
 
             'configs.is_enable_scan' => '是否启用图片审核',
@@ -140,25 +96,6 @@ class GroupRequest extends FormRequest
             'configs.scan_configs.drivers.nsfwjs.threshold' => '阈值',
 
             'configs.image_cache_ttl' => '图片缓存时间',
-
-            'configs.is_enable_watermark' => '是否启用水印功能',
-            'configs.watermark_configs.driver' => '水印驱动',
-            'configs.watermark_configs.drivers.font.font' => '字体文件',
-            'configs.watermark_configs.drivers.font.position' => '水印位置',
-            'configs.watermark_configs.drivers.font.text' => '水印文字',
-            'configs.watermark_configs.drivers.font.color' => '字体颜色',
-            'configs.watermark_configs.drivers.font.size' => '水印文字大小',
-            'configs.watermark_configs.drivers.font.angle' => '水印旋转角度',
-            'configs.watermark_configs.drivers.font.x' => '水印X轴偏移量',
-            'configs.watermark_configs.drivers.font.y' => '水印Y轴偏移量',
-            'configs.watermark_configs.drivers.image.image' => '水印图片文件',
-            'configs.watermark_configs.drivers.image.position' => '水印位置',
-            'configs.watermark_configs.drivers.image.width' => '水印图片宽度',
-            'configs.watermark_configs.drivers.image.height' => '水印图片高度',
-            'configs.watermark_configs.drivers.image.opacity' => '水印透明度',
-            'configs.watermark_configs.drivers.image.rotate' => '水印旋转角度',
-            'configs.watermark_configs.drivers.image.x' => '水印X轴偏移量',
-            'configs.watermark_configs.drivers.image.y' => '水印Y轴偏移量',
         ];
     }
 }

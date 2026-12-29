@@ -15,9 +15,6 @@ use App\Enums\Strategy\WebDavOption;
 use App\Enums\StrategyKey;
 use App\Enums\UserConfigKey;
 use App\Enums\UserStatus;
-use App\Enums\Watermark\FontOption;
-use App\Enums\Watermark\ImageOption;
-use App\Enums\Watermark\Mode;
 use App\Exceptions\UploadException;
 use App\Models\Group;
 use App\Models\Image;
@@ -38,8 +35,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Intervention\Image\Facades\Image as InterventionImage;
-use Intervention\Image\Imagick\Font;
-use Intervention\Image\ImageManager;
 use League\Flysystem\Filesystem;
 use League\Flysystem\FilesystemAdapter;
 use League\Flysystem\FilesystemException;
@@ -137,34 +132,6 @@ class ImageService
 
         // 上传频率限制
         $this->rateLimiter($configs, $request);
-
-        // 图片处理，跳过 ico gif
-        if (! in_array($extension, ['ico', 'gif'])) {
-            // 图片保存质量与格式
-            $quality = $configs->get(GroupConfigKey::ImageSaveQuality, 75);
-            $format = $configs->get(GroupConfigKey::ImageSaveFormat);
-            if ($quality < 100 || $format) {
-                // 获取拓展名，判断是否需要转换
-                $format = $format ?: $extension;
-                $filename = Str::replaceLast($extension, $format, $file->getClientOriginalName());
-                $handleImage = InterventionImage::make($file)->save('tmp_' . md5_file($file->getRealPath()), $quality);
-                $file = new UploadedFile($handleImage->basePath(), $filename, $handleImage->mime());
-                // 重新设置拓展名
-                $extension = $format;
-                $handleImage->destroy();
-            }
-
-            // 是否启用水印，覆盖原图片
-            if (
-                $configs->get(GroupConfigKey::IsEnableWatermark) &&
-                collect($configs->get(GroupConfigKey::WatermarkConfigs))->get('mode', Mode::Overlay) == Mode::Overlay
-            ) {
-                $watermarkImage = $this->stickWatermark($file, collect($configs->get(GroupConfigKey::WatermarkConfigs)));
-                $watermarkImage->save();
-                $file = new UploadedFile($watermarkImage->basePath(), $file->getClientOriginalName(), $file->getMimeType());
-                $watermarkImage->destroy();
-            }
-        }
 
         $filename = $this->replacePathname(
             $configs->get(GroupConfigKey::PathNamingRule).'/'.$configs->get(GroupConfigKey::FileNamingRule), $file,
@@ -515,49 +482,6 @@ class ImageService
     }
 
     /**
-     * 合成水印
-     *
-     * @param  mixed  $image
-     * @param  Collection  $configs
-     * @return \Intervention\Image\Image
-     */
-    public function stickWatermark(mixed $image, Collection $configs): \Intervention\Image\Image
-    {
-        $driver = $configs->get('driver');
-        $options = collect($configs->get("drivers")[$driver]);
-        $image = InterventionImage::make($image);
-
-        $position = $options->get(FontOption::Position, 'bottom-right');
-        $offsetX = (int) $options->get(FontOption::X, 10);
-        $offsetY = (int) $options->get(FontOption::Y, 10);
-
-        $watermark = $this->getWatermark($driver, $options);
-
-        // 原图宽高
-        $imageWidth = $image->width();
-        $imageHeight = $image->height();
-
-        // 水印画布宽高
-        $watermarkWidth = $watermark->width();
-        $watermarkHeight = $watermark->height();
-
-        if ($position === 'tiled') {
-            // 平铺水印
-            for ($x = 0; $x < $imageWidth; $x++) {
-                for ($y = 0; $y < $imageHeight; $y++) {
-                    $image->insert($watermark, '', $x, $y);
-                    $y += $watermarkHeight + $offsetY;
-                }
-                $x += $watermarkWidth + $offsetX;
-            }
-        } else {
-            $image->insert($watermark, $position, $offsetX, $offsetY);
-        }
-
-        return $image;
-    }
-
-    /**
      * 生成缩略图，缩略图目录必须在 public 目录下，且该目录必须存在
      *
      * @param mixed $image 图片数据
@@ -596,54 +520,6 @@ class ImageService
             } catch (\Throwable $e) {
                 Utils::e($e, '生成缩略图时出现异常');
             }
-        }
-    }
-
-    /**
-     * 获取水印画布
-     *
-     * @param  string  $driver
-     * @param  Collection  $options
-     * @return \Intervention\Image\Image
-     */
-    private function getWatermark(string $driver, Collection $options): \Intervention\Image\Image
-    {
-        $manager = new ImageManager(config('image'));
-
-        if ($driver === 'image') {
-            $watermark = $manager->make(storage_path('app/public/'.trim($options->get(ImageOption::Image), '/')));
-            $opacity = (int) $options->get(ImageOption::Opacity, 0);
-            $rotate = (int) $options->get(ImageOption::Rotate, 0);
-            $width = $options->get(ImageOption::Width, 0);
-            $height = $options->get(ImageOption::Height, 0);
-
-            if ($opacity && $opacity != 100) {
-                $watermark->opacity((int) min($opacity, 100));
-            }
-
-            if ($rotate) {
-                $watermark->rotate($rotate);
-            }
-
-            if ($width + $height > 0) {
-                $watermark->resize($width ?: null, $height ?: null, function ($constraint) {
-                    $constraint->aspectRatio();
-                    $constraint->upsize();
-                });
-            }
-            return $watermark;
-        } else {
-            $text = $options->get(FontOption::Text, Utils::config(ConfigKey::AppName));
-            $font = new Font(urldecode($text));
-            $font->valign('top')
-                ->file(storage_path('app/public/'.trim($options->get(FontOption::Font), '/')))
-                ->size((int) $options->get(FontOption::Size, 50))
-                ->angle((int) $options->get(FontOption::Angle, 0))
-                ->color($options->get(FontOption::Color, '000000')); // 十六进制 or rgba
-            $box = $font->getBoxSize();
-            $canvas = $manager->canvas($box['width'], $box['height']);
-            $font->applyToImage($canvas);
-            return $manager->make($canvas);
         }
     }
 

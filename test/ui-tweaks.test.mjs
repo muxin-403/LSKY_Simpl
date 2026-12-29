@@ -293,11 +293,11 @@ console.log('\n[镜像上限] post_max_size 512M（upload_max_filesize 与 max_e
         `自证段=${pinnedImgs.join('/')} code-revision=${revisionPin} 实算=${realImgs}`);
 }
 
-console.log('\n[第九批] 默认保存质量 100 / 侧栏图标桌面竖屏统一 / 用户胶囊可见间距对称');
+console.log('\n[第九批] 服务端原样保存 / 侧栏图标桌面竖屏统一 / 用户胶囊可见间距对称');
 {
     const conv = read('config', 'convention.php');
-    check('convention.php：默认保存质量 75 → 100（新建角色组 + 全新安装都取这里；存量组取库里存的值，不受影响）',
-        /GroupConfigKey::ImageSaveQuality => 100,/.test(conv) && ! /ImageSaveQuality => 75/.test(conv));
+    check('角色组不再设置保存质量、转格式和水印',
+        ! /ImageSaveQuality|ImageSaveFormat|Watermark/.test(conv));
 
     const less = read('resources', 'css', 'common.less');
     check('common.less：折叠态按 html.sidebar-collapsed 切箭头 + 竖屏 <640 固定「朝右」箭头（!important 压过桌面态）',

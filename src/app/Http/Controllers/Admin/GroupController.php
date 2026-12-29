@@ -21,7 +21,6 @@ class GroupController extends Controller
     {
         \Illuminate\Support\Facades\View::share([
             'default' => Group::getDefaultConfigs(),
-            'positions' => Group::POSITIONS,
             'scenes' => Group::SCENES,
         ]);
     }
@@ -117,6 +116,7 @@ class GroupController extends Controller
         if ($group = Group::query()->find($request->route('id'))) {
             /** @var Image $image */
             foreach ($group->images()->select('key')->cursor() as $image) {
+                Cache::forget($image->contentCacheKey());
                 Cache::forget('image_'.$image->key);
             }
         }

@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Enums\GroupConfigKey;
 use App\Enums\StrategyKey;
 use App\Enums\UserStatus;
-use App\Enums\Watermark\Mode;
 use App\Exceptions\UploadException;
 use App\Http\Result;
 use App\Models\Group;
@@ -23,7 +22,6 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\View\View;
-use Intervention\Image\Facades\Image as InterventionImage;
 use League\Flysystem\FilesystemException;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -139,13 +137,9 @@ class Controller extends BaseController
      * 图片代理输出：`GET /{key}.{extension}` 的唯一处理器。
      *
      * 全站图片都走这里（`Image::url()` 恒返回本站地址），所以这条路径是全站最大流量入口。
-     * 两个分支：
-     *  - 需要「完整字节串」时（动态水印重绘 / psd、tif、bmp 转码，以及 WebDAV 开了服务端
-     *    缓存的场景）走 read() + 可选缓存；
-     *  - 其余一律 readStream() + fpassthru 流式输出，避免把整张图读进 PHP 内存
-     *    （默认 memory_limit 只有 64M，一张 100MB 的图足以打爆 worker）。
+     * 启用回源缓存时读取完整原件，其余请求直接流式输出。
      */
-    public function output(Request $request, ImageService $service): Response|StreamedResponse
+    public function output(Request $request): Response|StreamedResponse
     {
         /** @var Image $image */
         $image = Image::query()
@@ -171,23 +165,17 @@ class Controller extends BaseController
         }
 
         $mimetype = self::MIME_TYPES[$extension] ?? 'application/octet-stream';
-        $watermarkConfigs = collect($configs->get(GroupConfigKey::WatermarkConfigs));
-
-        $needWatermark = $configs->get(GroupConfigKey::IsEnableWatermark)
-            && $watermarkConfigs->get('mode', Mode::Overlay) == Mode::Dynamic
-            && ! in_array($extension, ['ico', 'gif']);
-        $needTranscode = in_array($extension, ['psd', 'tif', 'bmp']);
 
         $cacheTtl = (int)$configs->get(GroupConfigKey::ImageCacheTtl, 0);
         // 只给远端存储做服务端缓存：本地策略直接流式读盘，缓存只会白占一份磁盘。
         $useCache = $cacheTtl > 0 && in_array($image->strategy->key, [StrategyKey::Webdav, StrategyKey::OpenList], true);
 
-        if ($needWatermark || $needTranscode || $useCache) {
-            // 解码大图是内存大户，与 ImageService::makeThumbnail() 保持同一档位。
+        if ($useCache) {
+            // 回源缓存需要把整个文件读入内存。
             @ini_set('memory_limit', '512M');
 
-            $cacheKey = "image_{$image->key}";
-            $contents = $useCache ? Cache::get($cacheKey) : null;
+            $cacheKey = $image->contentCacheKey();
+            $contents = Cache::get($cacheKey);
 
             if (is_null($contents)) {
                 try {
@@ -196,26 +184,7 @@ class Controller extends BaseController
                     Utils::e($e, '图片输出时出现异常');
                     abort(404);
                 }
-
-                // 水印与转码都放在写缓存**之前**：否则缓存里躺的是原图，每次请求都要
-                // 重新转一次码，缓存等于白做（旧实现的顺序就是反的）。
-                if ($needWatermark) {
-                    $quality = $configs->get(GroupConfigKey::ImageSaveQuality, 75);
-                    $contents = $service->stickWatermark($contents, $watermarkConfigs)
-                        ->encode($extension, $quality)->getEncoded();
-                }
-
-                if ($needTranscode) {
-                    $contents = InterventionImage::make($contents)->encode('png')->getEncoded();
-                    $mimetype = 'image/png';
-                }
-
-                if ($useCache) {
-                    Cache::put($cacheKey, $contents, $cacheTtl);
-                }
-            } elseif ($needTranscode) {
-                // 缓存里存的已经是转码后的 png
-                $mimetype = 'image/png';
+                Cache::put($cacheKey, $contents, $cacheTtl);
             }
 
             return response($contents, 200, $headers + ['Content-Type' => $mimetype]);
@@ -267,7 +236,7 @@ class Controller extends BaseController
     private function imageHeaders(Image $image): array
     {
         return [
-            'ETag' => '"'.$image->md5.'"',
+            'ETag' => '"raw-'.$image->md5.'"',
             'Cache-Control' => 'public, max-age=31536000, immutable',
             'X-Content-Type-Options' => 'nosniff',
         ];

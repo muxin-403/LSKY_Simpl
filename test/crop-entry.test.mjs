@@ -5,8 +5,8 @@
  *    用真实 DOM 事件（pointerdown / 库补发的 click）驱动，逐条核对吞不吞那一下。
  *
  * 背景：目标是「看图器里能裁图」，且入口不止一处 —— 看图器工具栏、选中单张时的操作条、
- * 右键/长按菜单都要有「编辑图片」；只有 jpg/jpeg/png 给入口；导出格式跟随原图
- * （png → PNG 无损、jpg/jpeg → JPEG q0.95）；不设长边上限；结果作为**新图**上传、不改原图。
+ * 右键/长按菜单都要有「编辑图片」；只有 jpg/jpeg/png 给入口；裁剪结果走上传页的 WebP 策略；
+ * WebP 编码失败时按原格式回退；不设长边上限；结果作为**新图**上传、不改原图。
  * 这个文件把上面这些决定钉住，避免以后被人「顺手」改回去（真机行为仍需人工验收）。
  *
  * 运行：node crop-entry.test.mjs
@@ -167,8 +167,8 @@ console.log('\n[2] 三处入口都在，且都指向同一个 cropEditor');
 console.log('\n[3] 拍板的规则被钉住');
 {
     check('只允许 jpg/jpeg/png', /const SUPPORTED = \['jpg', 'jpeg', 'png'\]/.test(code));
-    check('png → image/png（无损）', /isPng \? 'image\/png' : 'image\/jpeg'/.test(code));
-    check('jpeg → 质量 0.95', /toBlob\(done, mime, isPng \? undefined : 0\.95\)/.test(code));
+    check('裁剪复用上传页的编码器和体积判断', code.includes('window.optimizeUpload(file, { canvas })'));
+    check('WebP 编码失败回退原格式导出', code.includes('.catch(() => file)') && /canvas\.toBlob\(done, mime/.test(code));
     check('导出不设长边上限（getCroppedCanvas 里没有 maxWidth/maxHeight）',
         /getCroppedCanvas\(\{ imageSmoothingQuality: 'high' \}\)/.test(code) && !/getCroppedCanvas\([^)]*max(Width|Height)/.test(code));
     check('>30MP 时给体积提示', /mp >= 30/.test(code));

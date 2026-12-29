@@ -19,12 +19,6 @@ final class GroupConfigKey
     /** @var string 违规图片审查后动作 */
     const ScannedAction = 'scanned_action';
 
-    /** @var string 上传是否启用水印功能 */
-    const IsEnableWatermark = 'is_enable_watermark';
-
-    /** @var string 水印配置 */
-    const WatermarkConfigs = 'watermark_configs';
-
     /** @var string 每分钟上传限制 */
     const LimitPerMinute = 'limit_per_minute';
 
@@ -51,10 +45,4 @@ final class GroupConfigKey
 
     /** @var string 图片缓存时间 */
     const ImageCacheTtl = 'image_cache_ttl';
-
-    /** @var string 图片保存格式 */
-    const ImageSaveFormat = 'image_save_format';
-
-    /** @var string 图片保存质量 */
-    const ImageSaveQuality = 'image_save_quality';
 }
