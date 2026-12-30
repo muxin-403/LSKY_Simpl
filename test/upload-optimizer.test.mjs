@@ -19,8 +19,10 @@ function harness({
     mobile = false,
     resultBytes = 100,
     heapBytes = 16 * 1024 * 1024,
+    concurrency,
 } = {}) {
-    const dom = new JSDOM('<!doctype html><script data-worker-url="/worker.js" data-suffixes="jpg,jpeg,png,bmp,webp"></script>', {
+    const concurrencyAttribute = concurrency === undefined ? '' : ` data-concurrency="${concurrency}"`;
+    const dom = new JSDOM(`<!doctype html><script data-worker-url="/worker.js" data-suffixes="jpg,jpeg,png,bmp,webp"${concurrencyAttribute}></script>`, {
         runScripts: 'outside-only',
         url: 'https://example.test/',
     });
@@ -130,6 +132,39 @@ function harness({
 }
 
 {
+    const h = harness({ auto: false, concurrency: 3 });
+    const controllers = [];
+    const promises = Array.from({ length: 7 }, (_, index) => {
+        const controller = new h.window.AbortController();
+        controllers.push(controller);
+        return h.window.optimizeUpload(h.file(`parallel-${index}.jpg`), { signal: controller.signal });
+    });
+    await flush();
+    assert.equal(h.workers.length, 3);
+    assert.equal(h.workers.reduce((count, worker) => count + worker.messages.length, 0), 3);
+
+    h.workers[0].respond(h.workers[0].messages[0]);
+    await flush();
+    assert.equal(h.workers.reduce((count, worker) => count + worker.messages.length, 0), 4);
+    for (const controller of controllers) controller.abort();
+    await Promise.all(promises);
+}
+
+for (const [mobile, expectedWorkers] of [[false, 3], [true, 2]]) {
+    const h = harness({ auto: false, mobile, concurrency: 0 });
+    const controllers = [];
+    const promises = Array.from({ length: 5 }, (_, index) => {
+        const controller = new h.window.AbortController();
+        controllers.push(controller);
+        return h.window.optimizeUpload(h.file(`unlimited-${index}.jpg`), { signal: controller.signal });
+    });
+    await flush();
+    assert.equal(h.workers.length, expectedWorkers);
+    for (const controller of controllers) controller.abort();
+    await Promise.all(promises);
+}
+
+{
     const h = harness({ auto: false });
     const promises = [
         h.window.optimizeUpload(h.file('one.jpg')),
@@ -161,6 +196,7 @@ function harness({
     bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 8, 0x61, 0x63, 0x54, 0x4c], 0);
     const paddedApng = new h.window.File([bytes], 'anim.png');
     assert.equal(await h.window.optimizeUpload(paddedApng), paddedApng);
+    assert.equal(h.workers.length, 0);
 }
 
 {
@@ -277,6 +313,16 @@ assert(workerSource.includes('lossless: 0'));
 assert(workerSource.includes('alpha_quality: 100'));
 assert(!workerSource.includes('data.lossless'));
 assert.match(webpack, /webp_enc_simd\.wasm/);
-assert(uploadView.indexOf('loadImage(file') < uploadView.indexOf('const optimize = window.optimizeUpload'));
-assert(!uploadView.slice(uploadView.indexOf('const optimize = window.optimizeUpload')).includes('loadImage(file'));
+assert.match(uploadView, /data-concurrency="\{\{ \$concurrent \}\}"/);
+const requestStart = uploadView.indexOf('const requestUpload = (data) =>');
+const requestEnd = uploadView.indexOf('const removeUpload = (data) =>', requestStart);
+const requestBlock = uploadView.slice(requestStart, requestEnd);
+assert(requestBlock.includes('window.optimizeUpload(original'));
+assert(requestBlock.includes('queueUpload(data)'));
+const addStart = uploadView.indexOf('add: (e, data) => {');
+const addEnd = uploadView.indexOf('send: (e, data) => {', addStart);
+const addBlock = uploadView.slice(addStart, addEnd);
+assert(!addBlock.includes('window.optimizeUpload'));
+assert(addBlock.includes('loadImage(file'));
+assert(uploadView.includes('Object.values(queue).forEach(requestUpload)'));
 console.log('Upload optimizer: bounded pool, reuse, cancellation, fallback, thresholds, recycling and preview reuse passed');

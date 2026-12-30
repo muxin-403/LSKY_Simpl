@@ -6,7 +6,12 @@
     const workerUrl = script.dataset.workerUrl;
     const allowed = script.dataset.suffixes.split(',');
     const mobile = window.matchMedia('(pointer: coarse), (max-width: 767px)').matches;
-    const concurrency = mobile ? 1 : 2;
+    const configuredConcurrency = Number(script.dataset.concurrency);
+    const concurrency = script.dataset.concurrency === undefined
+        ? (mobile ? 1 : 2)
+        : (Number.isInteger(configuredConcurrency) && configuredConcurrency > 0
+            ? configuredConcurrency
+            : (mobile ? 2 : 3));
     const maxPixels = mobile ? 16 * 1024 * 1024 : 24 * 1024 * 1024;
     const heapRecycleBytes = 96 * 1024 * 1024;
     const pending = [];
@@ -195,7 +200,6 @@
 
     async function runTask(task, slot) {
         const file = task.file;
-        if (!task.canvas && !await isStaticImage(file)) return file;
         if (task.signal?.aborted) return file;
 
         const capabilities = await slot.ready();
@@ -321,8 +325,19 @@
             };
             task.abort = () => cancel(task);
             signal?.addEventListener('abort', task.abort, { once: true });
-            pending.push(task);
-            pump();
+            const ready = task.canvas ? Promise.resolve(true) : isStaticImage(file);
+            ready.then((compressible) => {
+                if (task.done) return;
+                if (!compressible) {
+                    settle(task, file);
+                    return;
+                }
+                pending.push(task);
+                pump();
+            }, (error) => {
+                reportFallback(task, error instanceof Error ? error.message : '图片压缩失败');
+                settle(task, file);
+            });
         });
     };
 })();

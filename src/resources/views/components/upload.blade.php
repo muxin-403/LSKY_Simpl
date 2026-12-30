@@ -110,7 +110,7 @@
     <script src="{{ asset('js/blueimp-file-upload/jquery.iframe-transport.js') }}"></script>
     <script src="{{ asset('js/blueimp-file-upload/jquery.fileupload.js') }}"></script>
     <script src="{{ asset('js/blueimp-load-image/load-image.all.min.js') }}"></script>
-    <script src="{{ asset('js/upload-optimizer.js') }}" data-worker-url="{{ asset('js/webp/webp-worker.js') }}" data-suffixes="{{ implode(',', $_group->configs->get(\App\Enums\GroupConfigKey::AcceptedFileSuffixes)) }}"></script>
+    <script src="{{ asset('js/upload-optimizer.js') }}" data-worker-url="{{ asset('js/webp/webp-worker.js') }}" data-suffixes="{{ implode(',', $_group->configs->get(\App\Enums\GroupConfigKey::AcceptedFileSuffixes)) }}" data-concurrency="{{ $concurrent }}"></script>
     <script src="{{ asset('js/clipboard/clipboard.min.js') }}"></script>
 @endpush
 @push('scripts')
@@ -157,13 +157,54 @@
         let hostedImageCount = {{ $hostedImageCount }};
         const queue = {};
 
-        const submitUpload = (data) => {
-            if (data.status === UPLOAD_SUCCESS) return;
-            if (data.preparing) {
-                data.submitWhenReady = true;
+        const queueUpload = (data) => {
+            if (!data || queue[data.guid] !== data || data.status === UPLOAD_SUCCESS) return;
+            if (data.phase !== 'ready' && data.phase !== 'error') return;
+            data.phase = 'queued';
+            data.$preview.find('.upload-progress').css('width', '0%');
+            data.$preview.find('[data-operate="upload"]').hide();
+            setStatus(data, UPLOAD_WAITING);
+            try {
+                data.submit();
+            } catch (error) {
+                data.phase = 'error';
+                setStatus(data, UPLOAD_ERROR, '上传启动失败，请重试');
+                data.$preview.find('[data-operate="upload"]').show();
+            }
+        };
+
+        const requestUpload = (data) => {
+            if (!data || queue[data.guid] !== data || data.status === UPLOAD_SUCCESS) return;
+            if (data.phase === 'error') {
+                queueUpload(data);
                 return;
             }
-            data.submit();
+            if (data.phase !== 'waiting') return;
+
+            data.phase = 'optimizing';
+            data.optimizeController = typeof AbortController === 'function' ? new AbortController() : null;
+            data.$preview.find('[data-operate="upload"]').hide();
+            setStatus(data, UPLOAD_WAITING, '压缩中...');
+
+            const original = data.files[0];
+            const optimize = window.optimizeUpload
+                ? window.optimizeUpload(original, { signal: data.optimizeController ? data.optimizeController.signal : null })
+                : Promise.resolve(original);
+            optimize.catch(() => original).then(function (optimizedFile) {
+                if (queue[data.guid] !== data || data.phase !== 'optimizing') return;
+                data.files = [optimizedFile];
+                if (maxSize !== -1024 && optimizedFile.size > maxSize) {
+                    removeUpload(data);
+                    toastr.warning(`图片 ${optimizedFile.name} 超出大小限制`);
+                    return;
+                }
+                data.showFile(optimizedFile);
+                let extension = optimizedFile.name.substring(optimizedFile.name.lastIndexOf(".") + 1).toLowerCase();
+                if (excludes.indexOf(extension) !== -1) data.showExcludedPreview();
+                data.phase = 'ready';
+                data.optimizeController = null;
+                queueUpload(data);
+            });
         };
 
         const removeUpload = (data) => {
@@ -247,16 +288,16 @@
                 let guid = utils.guid();
                 data.guid = guid;
                 queue[guid] = data;
-                data.preparing = true;
-                data.submitWhenReady = data.from === 'paste' && pastedAction === '{{ \App\Enums\PastedAction::Upload }}';
-                data.optimizeController = typeof AbortController === 'function' ? new AbortController() : null;
+                data.phase = 'waiting';
+                data.optimizeController = null;
                 const html = $('#image-preview-tpl').html().replace(/__id__/g, guid);
                 data.$preview = $(html).appendTo($previews.show());
-                const showFile = () => {
-                    data.$preview.find('.upload-name').text(file.name);
-                    data.$preview.find('.upload-size').html(utils.sizeDisplay(file.size));
+                const showFile = (currentFile) => {
+                    data.$preview.find('.upload-name').text(currentFile.name);
+                    data.$preview.find('.upload-size').html(utils.sizeDisplay(currentFile.size));
                 };
-                showFile();
+                data.showFile = showFile;
+                showFile(file);
                 setStatus(data, UPLOAD_WAITING);
 
                 const setPreview = (blob) => {
@@ -264,11 +305,6 @@
                     data.$preview.find('[data-operate="preview"]').attr('src', blob).removeClass('hidden');
                 };
                 const push = setPreview;
-                const markReady = () => {
-                    if (queue[guid] !== data) return;
-                    data.preparing = false;
-                    if (data.submitWhenReady) submitUpload(data);
-                };
                 const originalExtension = file.name.substring(file.name.lastIndexOf(".") + 1).toLowerCase();
                 if (excludes.indexOf(originalExtension) === -1) {
                     loadImage(file, function (img) {
@@ -288,32 +324,17 @@
                     });
                 }
 
-                const optimize = window.optimizeUpload
-                    ? window.optimizeUpload(file, { signal: data.optimizeController ? data.optimizeController.signal : null })
-                    : Promise.resolve(file);
-                optimize.catch(() => file).then(function (optimizedFile) {
-                    if (queue[guid] !== data) {
-                        return;
-                    }
-                    file = optimizedFile;
-                    data.files = [file];
-                    if (maxSize !== -1024 && file.size > maxSize) {
-                        removeUpload(data);
-                        toastr.warning(`图片 ${file.name} 超出大小限制`);
-                        return;
-                    }
-                    showFile();
-                    let extension = file.name.substring(file.name.lastIndexOf(".") + 1).toLowerCase();
-                    if (excludes.indexOf(extension) !== -1) {
+                data.showExcludedPreview = () => {
                         push('data:image/png;base64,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');
-                        markReady();
-                        return;
-                    }
-                    markReady();
-                });
+                };
+                if (data.from === 'paste' && pastedAction === '{{ \App\Enums\PastedAction::Upload }}') {
+                    requestUpload(data);
+                }
 
             },
             send: (e, data) => {
+                if (queue[data.guid] !== data) return false;
+                data.phase = 'uploading';
                 data.$preview.find('[data-operate="upload"]').hide();
             },
             progress: (e, data) => {
@@ -325,8 +346,10 @@
                 $uploadProgress.css('width', rate);
             },
             done: (e, data) => {
+                if (queue[data.guid] !== data) return;
                 let response = data.result;
                 if (response.status) {
+                    data.phase = 'success';
                     hostedImageCount += 1;
                     $('#hosted-image-count').text(hostedImageCount.toLocaleString('zh-CN'));
                     // 如果开启了自动清除缩略图功能
@@ -359,6 +382,7 @@
                     $links.show();
                     utils.setCapacityProgress(response.data.size);
                 } else {
+                    data.phase = 'error';
                     setStatus(data, UPLOAD_ERROR, "上传失败, " + response.message);
                     // 重新显示上传按钮
                     data.$preview.find('[data-operate="upload"]').show();
@@ -366,6 +390,8 @@
             },
             fail: (e, data) => {
                 if (data.errorThrown !== 'abort') {
+                    if (queue[data.guid] !== data) return;
+                    data.phase = 'error';
                     // 重新显示上传按钮
                     data.$preview.find('[data-operate="upload"]').show();
                     if (data.jqXHR.status === 419) {
@@ -389,7 +415,7 @@
 
         $('#upload-all').click((e) => {
             e.stopPropagation();
-            Object.values(queue).forEach(submitUpload);
+            Object.values(queue).forEach(requestUpload);
         });
 
         $previews.on('click', '[data-operate]', function (e) {
@@ -401,7 +427,7 @@
                 removeUpload(queue[id]);
             }
             if (method === 'upload') {
-                submitUpload(queue[id]);
+                requestUpload(queue[id]);
             }
             if (method === 'preview') {
                 let file = queue[id].files[0];
