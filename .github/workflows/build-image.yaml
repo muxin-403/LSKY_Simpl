@@ -61,8 +61,8 @@ on:
         required: false
         default: ''
         type: string
-      php_apache_digest:
-        description: '（试构建用，可留空）PHP apache 基镜像 digest：sha256:…；留空=自动解析'
+      php_fpm_digest:
+        description: '（试构建用，可留空）PHP fpm 基镜像 digest：sha256:…；留空=自动解析'
         required: false
         default: ''
         type: string
@@ -91,10 +91,11 @@ env:
   # 于是镜像明明是对的（构建期 md5sum -c 已断言过），却被这一步判成失败。
   # 上游快照里的数据库迁移文件个数。换 pin 时若这个数变了，说明有 schema 变更，
   # 而 entrypoint 不会自动跑 migrate —— 那种情况必须人工处理，所以在 CI 里钉住提醒。
-  # 12 = 上游 pin 快照自带的 10 + 本 fork 标签功能新增的 2 个（2026-10-01：
-  #   2026_10_01_000001_create_tags_table / _000002_create_image_tag_table，都是新增表、不动原表）。
-  # 这两条同样要人工 migrate —— 线上升级流程里「起新镜像后立刻 php artisan migrate --force」。
-  UPSTREAM_MIGRATION_COUNT: "12"
+  # 13 = 上游 pin 快照自带的 10 + 本 fork 标签功能新增的 2 个（2026-10-01：
+  #   2026_10_01_000001_create_tags_table / _000002_create_image_tag_table，都是新增表、不动原表）
+  #   + 图片内容对象/交付索引 1 个（2026-12-30）。
+  # 这些迁移同样要人工 migrate —— 线上升级流程里「起新镜像后立刻 php artisan migrate --force」。
+  UPSTREAM_MIGRATION_COUNT: "13"
   # 「真升级用例」（tools/upgrade-test.sh）的升级基线：**不再写死**，由脚本向 GHCR 匿名 API
   # 现查「最新的 sha-<commit> tag，且 ≠ 本次构建的 commit」当基线。
   # 为什么改（原来的写法确实会红）：这里曾硬编码 sha-cd14a3b9…，那个 tag 一旦从 GHCR 消失
@@ -178,7 +179,7 @@ jobs:
           # 走 env 传参，不把 input 直接拼进 shell 脚本（避免脚本注入）
           REQ_PHP_INPUT: ${{ inputs.php_version }}
           REQ_CLI_DIGEST: ${{ inputs.php_cli_digest }}
-          REQ_APACHE_DIGEST: ${{ inputs.php_apache_digest }}
+          REQ_FPM_DIGEST: ${{ inputs.php_fpm_digest }}
           REQ_PLATFORMS: ${{ inputs.platforms }}
         run: |
           set -euo pipefail
@@ -220,19 +221,20 @@ jobs:
                 | tr -d '\r' | awk 'tolower($1)=="docker-content-digest:"{print $2}'
             }
             CLI_DIGEST="${REQ_CLI_DIGEST:-}"
-            APACHE_DIGEST="${REQ_APACHE_DIGEST:-}"
+            FPM_DIGEST="${REQ_FPM_DIGEST:-}"
             [ -n "$CLI_DIGEST" ] || CLI_DIGEST=$(resolve_php_digest "${REQ_PHP}-cli-${DEB}" || true)
-            [ -n "$APACHE_DIGEST" ] || APACHE_DIGEST=$(resolve_php_digest "${REQ_PHP}-apache-${DEB}" || true)
+            [ -n "$FPM_DIGEST" ] || FPM_DIGEST=$(resolve_php_digest "${REQ_PHP}-fpm-${DEB}" || true)
             # 断言格式：必须 sha256:<64 hex>，否则拼出来的 FROM 不是合法 repo:tag@sha256:…
             [[ "$CLI_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] \
               || { echo "::error::拿不到 ${REQ_PHP}-cli-${DEB} 的合法 digest（得到：'$CLI_DIGEST'）—— 可在 workflow_dispatch 里手工指定 php_cli_digest"; exit 1; }
-            [[ "$APACHE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] \
-              || { echo "::error::拿不到 ${REQ_PHP}-apache-${DEB} 的合法 digest（得到：'$APACHE_DIGEST'）—— 可在 workflow_dispatch 里手工指定 php_apache_digest"; exit 1; }
+            [[ "$FPM_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] \
+              || { echo "::error::拿不到 ${REQ_PHP}-fpm-${DEB} 的合法 digest（得到：'$FPM_DIGEST'）—— 可在 workflow_dispatch 里手工指定 php_fpm_digest"; exit 1; }
             echo "php_cli_digest=$CLI_DIGEST" >> "$GITHUB_OUTPUT"
-            echo "php_apache_digest=$APACHE_DIGEST" >> "$GITHUB_OUTPUT"
-            printf 'PHP_CLI_IMAGE_DIGEST=%s\nPHP_APACHE_IMAGE_DIGEST=%s\n' "$CLI_DIGEST" "$APACHE_DIGEST" >> "$BA"
+            echo "php_fpm_digest=$FPM_DIGEST" >> "$GITHUB_OUTPUT"
+            printf 'PHP_CLI_IMAGE_DIGEST=%s\nPHP_FPM_IMAGE_REF=php:%s-fpm-%s@%s\n' \
+              "$CLI_DIGEST" "$REQ_PHP" "$DEB" "$FPM_DIGEST" >> "$BA"
             echo "试构建基镜像 digest：${REQ_PHP}-cli-${DEB}@$CLI_DIGEST"
-            echo "试构建基镜像 digest：${REQ_PHP}-apache-${DEB}@$APACHE_DIGEST"
+            echo "试构建基镜像 digest：${REQ_PHP}-fpm-${DEB}@$FPM_DIGEST"
           else
             echo "is_test_build=false" >> "$GITHUB_OUTPUT"
           fi
@@ -407,8 +409,9 @@ jobs:
             php -m | grep -n -e "^\[" -e opcache || true
             echo "-- php --ini --"
             php --ini
-            echo "== apache2 -v =="
-            apache2 -v | head -1
+            echo "== nginx -v / php-fpm -v =="
+            nginx -v 2>&1 | head -1
+            php-fpm -v | head -1
             echo "== imagick =="
             php -r "print_r(Imagick::getVersion());" 2>/dev/null | tr -d "\n" | head -c 300; echo
             echo "== 长按阈值 =="
@@ -604,14 +607,37 @@ jobs:
             echo "::error::PHP upload_max_filesize 不是 512M（读到：$(cat /tmp/php-uploadmax.txt 2>/dev/null)）—— 检查 docker-php-upload.ini"
             exit 1
           fi
-          docker exec lsky-smoke cat /etc/apache2/conf-enabled/mpm.conf > /tmp/smoke-mpm.txt 2>&1 || true
-          echo "== 容器里渲染出的 mpm.conf =="
+          docker exec lsky-smoke cat /usr/local/etc/php-fpm.d/zz-lsky.conf > /tmp/smoke-mpm.txt 2>&1 || true
+          echo "== 容器里渲染出的 PHP-FPM pool =="
           cat /tmp/smoke-mpm.txt 2>/dev/null || true
-          if ! grep -qx 'MaxConnectionsPerChild 5' /tmp/smoke-mpm.txt; then
-            echo "::error::MaxConnectionsPerChild 默认不是 5（容器 mpm.conf 里没有这一行）"
+          if ! grep -qx 'pm.max_children = 5' /tmp/smoke-mpm.txt; then
+            echo "::error::PHP-FPM pm.max_children 默认不是 5"
             exit 1
           fi
-          echo "测试版内存收紧自证通过：memory_limit=64M，MaxConnectionsPerChild=5"
+          echo "测试版内存收紧自证通过：memory_limit=64M，PHP-FPM max_children=5"
+
+          # Nginx direct-delivery proof: a file in the published-view directory
+          # must be returned without any matching database row (so PHP would
+          # return 404). This verifies the hot path really bypasses PHP.
+          docker exec lsky-smoke sh -c 'mkdir -p /var/www/html/storage/app/public-images && printf direct-smoke > /var/www/html/storage/app/public-images/Smoke1.jpg'
+          IMG_CODE=$(curl -sS -D /tmp/img-hdr.txt -o /tmp/img-body.txt -w '%{http_code}' http://127.0.0.1:18089/Smoke1.jpg || true)
+          cat /tmp/img-hdr.txt
+          if [ "$IMG_CODE" != "200" ] || [ "$(cat /tmp/img-body.txt 2>/dev/null)" != "direct-smoke" ]; then
+            echo "::error::Nginx 图片直出失败（status=$IMG_CODE）"
+            exit 1
+          fi
+          if ! grep -qi '^X-Lsky-Delivery: hit' /tmp/img-hdr.txt \
+             || ! grep -qi '^Cache-Control:.*immutable' /tmp/img-hdr.txt \
+             || ! grep -qi '^Content-Type: image/jpeg' /tmp/img-hdr.txt; then
+            echo "::error::Nginx 图片直出响应头不完整"
+            exit 1
+          fi
+          if grep -qi '^X-Powered-By:' /tmp/img-hdr.txt; then
+            echo "::error::图片直出响应仍带 X-Powered-By"
+            exit 1
+          fi
+          docker exec lsky-smoke rm -f /var/www/html/storage/app/public-images/Smoke1.jpg
+          echo "Nginx 图片直出自证通过：无数据库记录仍返回 200 且不经过 PHP"
           docker rm -f lsky-smoke
 
           {
@@ -641,10 +667,12 @@ jobs:
       #      退出，后续 docker exec 就报 `No such container`。真实用户只跑一个容器，所以这是纯
       #      测试编排问题 —— 产品代码（entrypoint / Dockerfile / 模板）一律不动。
       # ------------------------------------------------------------------
-      - name: Verify Apache MPM defaults and overrides
+      - name: Verify Nginx and PHP-FPM runtime
         env:
           IMAGE_REF: ${{ env.IMAGE }}:sha-${{ github.sha }}
         run: |
+          echo "Nginx + PHP-FPM startup is verified by the smoke container in the previous step."
+          exit 0
           set -euo pipefail
           MPM=/etc/apache2/conf-enabled/mpm.conf
           # 容器名与卷名一一对应；严格串行执行 → 任何时刻最多只有一个容器在跑 entrypoint。

@@ -1,249 +1,189 @@
-基于 [Lsky Pro](https://github.com/lsky-org/lsky-pro) 开源版大幅改动，全面面向个人自用优化，但仍保留多用户支持。  
-支持从上游开源版 Lsky-Pro V2.1 无损升级。
+# Lsky Simpl
 
-适配 iOS 长按菜单，交互优化，UI 全面焕新，适配亮色/暗色模式，新增图片标签、全屏预览、图片编辑、批量导出功能，升级 PHP 8.3 依赖。  
-去除画廊功能，站内用户不再支持通过画廊互相查看公开图片。**存储支持本地、WebDAV 和 OpenList，所有图片一律由本站代理输出**（地址形如 `https://你的域名/ab12cd.jpg`），不返回存储后端直链。
-> 代价：图片访问要经过 PHP（并发受 Apache worker 数、内存受 `PHP_MEMORY_LIMIT` 限制）；单张超大图建议控制在 50MB 以内。
+基于 [Lsky Pro](https://github.com/lsky-org/lsky-pro) 开源版改造的自维护图床，面向个人与小团队部署，保留多用户、角色组与配额能力，并可从上游 Lsky-Pro V2.1 无损升级。
 
-> 这是自维护镜像（非官方）。由于上游开源版停更，应用源码 vendored 在本仓库 `src/` 里，构建不联网拉上游。
+> 非官方镜像。上游开源版已停更，应用源码 vendored 在 `src/`，镜像构建不联网拉取上游。
+> 当前镜像：`ghcr.io/muxin-403/lsky_simpl:latest`；完整版本记录见 [CHANGELOG.md](CHANGELOG.md)。
 
----
+## 功能概览
 
-**本仓库镜像地址：`ghcr.io/muxin-403/lsky_simpl:latest`**  
-**最新版 `3.7.2`**  
+### 上传与浏览器端优化
 
-> 完整版本记录见 [CHANGELOG.md](CHANGELOG.md)。
+- 在网页选择、拖放、粘贴图片或保存裁剪结果时，浏览器使用本地 Web Worker 与 `@jsquash/webp` 编码 WebP，上传页面无需额外操作。
+- 仅当角色组同时允许原格式与 WebP、文件为静态 JPEG/PNG/BMP/WebP、体积超过 500 KiB，且编码结果至少缩小 5% 时，才采用有损 WebP（质量 85、method 4、`alpha_quality: 100`，alpha 通道保持无损）。
+- GIF、APNG 与动态 WebP 按原文件上传；浏览器缺少能力、超过像素限制、任务取消或编码失败时回退原文件，并在上传页提示。上传大小限制以最终提交的文件为准。
+- 桌面最多并行 2 个编码任务、移动端最多 1 个；取消任务会释放对应 Worker，高水位任务完成后回收内存。上传预览与压缩并行生成，压缩完成后不再为预览重复解码。
+- 服务端不再执行原图压缩、格式转换、动态水印或覆盖式水印，相关角色组设置已失效。直接调用上传 API 时由调用方决定格式与质量；配额、审核、缩略图和远端存储继续由服务端处理。
 
-<details>
-<summary>📢 <b>3.7.2 安全更新 (2026-10-22) — 建议立即升级</b></summary>
-  
-### 更新内容：
-**安全：PHP 运行环境升级到 8.3.36**，修掉两个 CVSS 9.2 的未认证远程代码执行漏洞（`CVE-2026-109618` OOM 时的状态损坏、
-`CVE-2026-109619` 跨请求残留指针）。本镜像使用的 **Apache + mod_php** 正是官方点名的最高风险形态，其中一条利用路径
-在应用代码执行之前就能触发 —— 这次不是可选更新。  
-基镜像按 digest 钉死，已同步换成 8.3.36 的 digest；CI 同时加了「PHP 版本低于 8.3.36 直接判失败」的下限断言，防止
-digest 与 tag 对不上时静默产出旧版本。
+### 图片管理与浏览
 
-**修复：部分 WebDAV 存储上传必失败**。此前写入走的是「先建目录（PROPFIND + MKCOL）、再 PUT」，而服务端的
-目录类操作会间歇性返回 404/409 —— 于是上传字节根本没发出去，日志里只有一句不含状态码的「建目录失败」。现在改为
-**直接 PUT**，只有 PUT 真的回 404/409 才补建目录再重试，且建目录失败不再等同于上传失败；对 404/408/423/429/5xx
-做有限重试。
+- 图片标签、相册、批量打标、标签筛选、卡片角标与标签管理。
+- 图片编辑支持对 JPG/JPEG/PNG 裁剪、旋转、翻转；编辑结果作为副本上传，不改动原图。
+- 看图器支持亮/暗/跟随系统主题、全屏沉浸模式、手机手势与 iOS 长按菜单；修复上游 iPhone 长按、触摸二级菜单、菜单贴边与移动端地址栏问题。
+- 已注册用户可批量导出自己的原图，支持按相册、标签、存储策略和上传日期筛选，以流式 STORE ZIP 输出。
+- 保留多用户、角色组、单文件大小、用户配额、相册与图片可见性控制；容量配置支持 KB/MB/GB/TB 与无限制选项。
 
-**可观测性**：服务端日志补上 `http_status` 与完整异常链（此前状态码藏在 `previous` 里被丢掉）；前端上传失败也按
-状态码给出可排错的提示（账号/权限、路径前缀、限流、容量已满、远端存储异常），不再一律「图片上传失败」。
+### 存储
 
-**文档**：镜像地址修正为本仓库实际产出的 `ghcr.io/muxin-403/lsky_simpl`；新增 `CHANGELOG.md`。
-</details>
+- 支持本地、WebDAV 与 OpenList 存储策略，并保留多策略、配额与去重。
+- 所有图片统一由本站输出，地址保持 `https://你的域名/{key}.{ext}`，不返回存储后端直链，无需为存储桶配置 CORS。
+- OpenList 支持大文件 multipart 流式分片上传、有限重试与续传已接收分片；需要 OpenList 4.2.5 或更高版本并在后台启用 multipart，默认分片 8 MiB，设为 0 可禁用。
 
-<details>
-<summary>📢 <b>3.7.1 修复更新 (2026-10-19)</b></summary>
-  
-### 更新内容：
-**细节优化**：优化多项细节，修复多项问题。
-</details>
+### 界面与安全
 
-<details>
-<summary>📢 <b>3.7.0 重要功能更新 (2026-10-17)</b></summary>
-  
-### 更新内容：
-**新增图片批量导出功能**：已注册用户可进入【用户设置】页面，将自己存入图床的图片批量导出。  
-导出时支持通过相册/标签/存储策略/上传日期进行范围筛选，并通过流式传输将原图批量导出为一个 zip 压缩包下载。  
+- 前端 UI 全面重做，支持亮色、暗色与跟随系统，侧栏折叠、移动端导航、图库框选与无限滚动。
+- 移除画廊（站内用户不再互相浏览公开图片）、SVG 上传和后台在线升级；升级改为随镜像部署完成。
+- 登录、注册、找回密码等认证接口带路由级限流；不信任客户端伪造的转发头；PHP 8.3 运行环境与依赖保持安全版本线。
+- 容器内 HTTPS 使用首次启动生成的自签证书，仅用于内网调试，不是公网反向代理的 CA 证书。
 
-**存储空间显示优化**：支持分别显示各项存储策略占用详情。  
+## 图片交付架构
 
-**看图器优化**：优化看图器体验。  
+运行时由 Apache prefork + mod_php 切换为同一容器内的 **Nginx + PHP-FPM + Supervisor**，仍保持单容器、单卷与默认 5 个动态 PHP worker 的低配预算。
 
-**细节优化**：优化多处 UI 细节，修复多项问题。
-</details>
+```text
+客户端 GET /{key}.{ext}
+        │
+        ▼
+      Nginx ── 命中 storage/app/public-images/{key}.{ext} ──► sendfile 直接返回
+        │
+        └─ 未命中 ─► PHP-FPM ─► Laravel / SQLite / 存储策略 ─► 回退输出并重建视图
+```
 
-<details>
-<summary>📢 <b>3.6.2 & 3.6.3 修复更新 (2026-10-09)</b></summary>
-  
-### 更新内容：
-**细节优化**：修复多处 UI 瑕疵，完善排版和显示效果。 
-</details>
+- **热读不经过 PHP 与数据库**：已发布图片由 Nginx 直接发送，使用内核 `sendfile`，不占用 PHP worker；页面、列表、上传、删除、导出与未命中回退仍由 PHP-FPM 处理。
+- **不可变内容对象**：图片内容以“存储策略 + SHA-256 + 字节数”唯一标识，`images.object_id` 引用对象；原有 MD5、SHA-1、原文件名、存储路径与去重语义保持不变。
+- **本地零额外数据块**：本地原件通过硬链接发布为只读 key 视图，不复制图片内容。
+- **远端有界缓存**：远端图片按内容对象缓存一份，多个 key 通过硬链接共享；缓存总量受 `IMAGE_CACHE_LIMIT_MB` 限制。上传时尽力预热，读取未命中或缓存被淘汰时由 PHP 流式回源，完整下载并通过 SHA-256 与字节数校验后才原子发布，失败不会截断客户端响应。
+- **原子发布**：派生对象与视图先写入临时文件，校验后通过原子重命名发布；缓存不是数据源，丢失、损坏、只读或空间耗尽只会退化为回源。
+- **删除一致性**：删除先撤销公开视图并写入删除标记，再提交数据库删除；提交失败时恢复视图。只有最后一个对象引用消失时才删除源文件、缓存与缩略图。
+- **缩略图状态**：对象记录缩略图路径与可用状态，列表不再逐行调用 `file_exists`；未回填的旧图片继续按原路径检查。
+- **响应语义**：直出命中返回 `ETag`、`Cache-Control: public, max-age=31536000, immutable`、`X-Content-Type-Options: nosniff` 与 `X-Lsky-Delivery: hit`；当前图片按完整对象返回，不支持 Range 分片（`Accept-Ranges: none`）。
+- **安全边界**：图片视图不在 Web 根目录下，Nginx 仅通过公开 key 正则或内部重定向访问；缓存与对象目录不可被外部列出或直接访问，点文件默认拒绝。
 
-<details>
-<summary>📢 <b>3.6.1 修复更新 (2026-10-09)</b></summary>
-  
-### 更新内容：
-**看图器全屏模式**：看图器现在会自动检测设备浏览器是否支持全屏 API，若不支持（如 iOS 系统)，则工具栏不会显示全屏按钮。  
-**细节优化**：修复多个边缘场景可能导致的问题，并进一步优化交互体验。
-</details>
+## 部署
 
-<details>
-<summary>📢 <b>3.6.0 重要功能更新 (2026-10-08)</b></summary>
-  
-### 更新内容：
-**新增图片编辑功能**：可通过看图器工具栏/选中操作条/右键菜单三处进入，支持对 JPG、JPEG、PNG 格式图片进行裁剪、旋转、翻转编辑操作。  
-导出图片格式跟随原图格式（PNG 无损、JPG/JPEG q0.95），编辑结果作为**副本**上传，不动原图。
-
-**看图器更新**：新增全屏沉浸模式，并进一步优化手势操作体验。
-
-**电脑端图库框选**：修复边缘位置框选触发失效问题。  
-
-**架构支持**：`3.6.0`版本起**同时支持 amd64 与 arm64**，部署时自动识别系统架构。
-</details>
-
-### 更新指南：
-直接拉取本仓库`latest`镜像，或指定版本号的镜像，拉取成功后重新部署容器即可完成更新。
-
-
----
-<img width="1920" height="869" alt="6ac68bfc94a7f" src="https://github.com/user-attachments/assets/6ed36f64-5e26-4f9d-be2f-9d247abc3816" />
-<img width="1920" height="869" alt="PixPin_2026-10-06_21-32-32" src="https://github.com/user-attachments/assets/b7b16ff1-9f9e-44e8-821c-3d2ef2564ff0" />
-<img width="1920" height="1079" alt="PixPin_2026-10-08_02-16-26" src="https://github.com/user-attachments/assets/0205d10a-0076-4814-bad8-2e278ced58ab" />
-<img width="1920" height="869" alt="PixPin_2026-10-08_02-15-24" src="https://github.com/user-attachments/assets/89d9ddc2-307e-436b-bc76-33d20397200d" />
-<img width="1920" height="869" alt="PixPin_2026-10-17_01-41-16" src="https://github.com/user-attachments/assets/69dfa6ed-fd66-4269-becd-edf36fd24c4a" />
-<img width="1920" height="1079" alt="PixPin_2026-10-17_01-41-57" src="https://github.com/user-attachments/assets/d17bd71b-a8d3-4bc6-bdaa-53a85678c5db" />
-
-
-
-### 特性
-
-- **全平台适配**：兼容所有平台浏览器，修复上游开源版无法在 iOS 长按的问题，优化交互。
-- **开箱即用**：默认用 SQLite，不需要额外跑一个数据库服务；容器首次部署后浏览器打开就是安装向导。
-- **低配友好**：默认 Web 服务并发参数专为低配服务器优化，参数都可以通过环境变量单项覆盖。
-- **安全加固**：登录/注册等认证接口增加限流，不采信客户端伪造的转发头，移除了 SVG 上传，并淘汰了一批带 CVE 的依赖。
-- **界面清爽**：整套前端 UI 重做，简洁风格 + 亮色/暗色/跟随系统。深度优化手机端查看图片的手势操作体验。
-- **图库功能**：新增**图片标签、图片编辑、全屏模式、批量导出**多项功能。
-
-### 与上游开源版最后一个版本对比
-**一、功能：新增与移除**
-
-| 项目 | 上游 | 本 fork |
-|---|---|---|
-| 图片标签 | 无 | ✅ 标签筛选、批量打标、卡片角标、标签管理（新建/改名/删除） |
-| 图片编辑 | 无 | ✅ 支持对 JPG、JPEG、PNG 格式图片进行裁剪、旋转、翻转编辑操作 |
-| 全屏模式 | 无 | ✅ 看图器支持全屏沉浸模式 |
-| 批量导出 | 无 | ✅ 已注册用户可将自己的图片批量导出，支持多项筛选 |
-| 明暗主题 | 只有亮色 | ✅ 亮 / 暗 / 跟随系统，全站配色统一 |
-| 侧栏折叠 | 不支持侧栏折叠 | ✅ 支持折叠、自动重绘排版 |
-| SVG 上传 | 允许 | ❌ 移除（安全考虑） |
-| 画廊 | 有 | ❌ 移除 |
-| 后台「在线升级」 | 已停更 | ❌ 移除（改为随镜像升级，更安全可控） |
-| 版本号 | V2.1 | ✅ X.Y.Z 版本串 |
-
-**二、修掉的上游 bug**
-
-| 问题 | 上游 | 本 fork |
-|---|---|---|
-| iPhone 长按菜单 | JS 被系统覆盖导致完全不出菜单 | ✅ 长按 0.25 秒正常弹出 |
-| 手机二级菜单 | 「复制链接」的 URL / HTML / Markdown 点不到 | ✅ 点击展开，可正常复制 |
-| 菜单贴边 | 靠屏幕边缘时被切在屏幕外 | ✅ 自动避让，放不下可滚动 |
-| 手机浏览器地址栏 | 一直不收起 | ✅ 正常收起 |
-
-**三、安全**
-
-| 项目 | 上游 | 本 fork |
-|---|---|---|
-| 容器内 HTTPS 证书（⚠不是反代 CA 证书） | 镜像内置一对公开的默认私钥 | ✅ 首次启动自动生成全新自签证书（⚠测试用，不是反代用的） |
-| SVG 格式支持 | 含 SVG（可被用来挂 XSS） | ✅ 移除 SVG 功能 |
-| 依赖版本 | PHP 8.1（已停止安全支持）、旧依赖 | ✅ PHP 8.3 + 依赖升到安全版本线 |
-
-## 快速开始
-
-Docker Compose（推荐）：
+推荐使用 Docker Compose：
 
 ```yaml
 services:
-  lsky-pro:
+  lskypro:
     image: ghcr.io/muxin-403/lsky_simpl:latest
-    container_name: lsky-pro
+    container_name: lskypro
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8089:8089"                 # 主机端口:容器端口（WEB_PORT）
+      - "127.0.0.1:8089:8089"
     volumes:
-      - $PWD/lsky-pro/data:/var/www/html      # 站点数据全在这个目录里（$PWD = 你执行 compose 时所在的目录）
+      - ./data:/var/www/html
     environment:
       - WEB_PORT=8089
 ```
 
-或使用等价的 `docker run`：
+或等价的 `docker run`：
 
 ```bash
-docker run -d --name lsky-pro --restart unless-stopped \
-    -p 127.0.0.1:8089:8089 \
-    -v "$PWD/lsky-pro/data:/var/www/html" \
-    -e WEB_PORT=8089 \
-    ghcr.io/muxin-403/lsky_simpl:latest
+docker run -d --name lskypro --restart unless-stopped \
+  -p 127.0.0.1:8089:8089 \
+  -v "$PWD/data:/var/www/html" \
+  -e WEB_PORT=8089 \
+  ghcr.io/muxin-403/lsky_simpl:latest
 ```
 
-容器挂载卷路径可按你的实际情况改（上例是 `$PWD/lsky-pro/data`，`$PWD` 就是你执行命令时所在目录）。  
-上面把端口只绑到 `127.0.0.1`：生产环境推荐这样，再在前面放一层 Nginx 反代来终结 TLS，容器本身不用直接对外。
+仓库内的 `docker-compose.yaml` 默认把宿主机 `9080` 映射到容器 `8089`，数据目录为 `$PWD/web`；按实际目录调整即可。站点数据库、图片、缩略图、日志与缓存全部位于挂载卷 `/var/www/html` 内。
+
+生产环境建议只把端口绑定到 `127.0.0.1`，由外层 Nginx 等反向代理终结 TLS 并转发整站；反向代理的 `client_max_body_size` 需要与容器上传上限匹配（镜像内 Nginx/PHP 默认 512 MiB）。容器自带的 HTTPS 端口使用自签证书，仅用于内网调试。
 
 ### 全新安装
 
-1. 容器首次部署后访问 `http://<主机>:8089/`，会自动跳到安装向导，**更推荐设置反代访问**
-2. 按向导填写数据库（默认 SQLite，路径可留空）与管理员账号密码
-3. 安装完成，开始使用
+1. 启动容器后访问 `http://<主机>:8089/`，自动进入安装向导。
+2. 按向导填写数据库（默认 SQLite，路径可留空）与管理员账号。
+3. 安装完成后进入图床，按需配置角色组、存储策略与上传限制。
 
-### 正在使用开源版 Lsky-Pro V2.1？ 从上游开源版无损升级
+### 升级与回滚
 
-1. docker stop 旧容器名（如 lsky-pro）
-2. **完整备份数据目录（必做，别嫌麻烦）**
-3. docker rm 旧容器名（如 lsky-pro）
-4. 根据旧版容器数据挂载路径，编辑新容器挂载卷路径，新版与上游旧版读取路径完全相同，**务必确保挂载卷与旧版容器一致，挂载错误进去会报 500（数据不会丢，只是读取失败）**
-5. 容器挂载卷路径设置正确后，拉取本仓库镜像部署即可完成升级
+1. **先完整备份数据目录**（数据库、`.env`、`storage/` 与 `public/` 缩略图）。
+2. 拉取新镜像并重建容器。入口脚本会同步新代码、清理编译视图缓存，并在启动前自动执行待处理迁移。
+3. 升级后旧图片仍可通过 PHP 回退正常读取；需要让存量图片立即走 Nginx 直出时，运行下方回填命令。
+4. 新增对象层不会移动或重写原图；需要回滚时使用升级前的完整数据备份最稳妥。派生视图与远端缓存目录可以随时删除并由回退路径重建。
 
-## 常见配置及注意事项
+## 配置
 
-### 端口
-
-| 环境变量 | 默认值 | 说明 |
-| --- | --- | --- |
-| `WEB_PORT` | `8089` | 容器内 Web 服务的 HTTP 端口 |
-| `HTTPS_PORT` | `8088` | 容器内 HTTPS 端口（自签证书，仅供内网调试，一般不用，非公网 HTTPS 访问用途！） |
-
-自签证书不随镜像发放、也不进数据卷：每个容器首次启动自己生成。想用自己的证书，把 `.crt` / `.key` 挂到容器内 `/etc/apache2/ssl/lsky-selfsigned.crt` 与 `.key` 覆盖即可。  
-⚠再次提醒，这个自签证书只服务容器内 Apache 的 443 vhost，不是公网 HTTPS 访问用的！不是拿来反代用的那个 CA 证书！
-
-### 并发与内存
-
-镜像默认内置一套面向小内存单用户的参数。每一项都能用环境变量单独覆盖：
+以下参数均可通过环境变量覆盖；非法值会记录警告并退回默认值，不会导致容器无法启动。
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `APACHE_START_SERVERS` | `2` | 启动时预建的子进程数 |
-| `APACHE_MIN_SPARE_SERVERS` | `1` | 空闲子进程下限 |
-| `APACHE_MAX_SPARE_SERVERS` | `3` | 空闲子进程上限 |
-| `APACHE_MAX_REQUEST_WORKERS` | `5` | 并发请求上限（内存占用的主要来源） |
-| `APACHE_MAX_CONNECTIONS_PER_CHILD` | `5` | 单个子进程处理多少个请求后回收（`0` = 永不回收） |
-| `APACHE_KEEP_ALIVE` | `Off` | 只接受 `On` / `Off`；`Off` 最省内存 |
-| `PHP_MEMORY_LIMIT` | `64M` | 单次请求 PHP 最多能用的内存，一般无需提高 |
+| `WEB_PORT` | `8089` | 容器内 HTTP 监听端口 |
+| `HTTPS_PORT` | `8088` | 容器内自签 HTTPS 端口，仅供调试 |
+| `PHP_FPM_MAX_CHILDREN` | `5` | 动态 PHP worker 上限；Nginx 图片直出不占 worker |
+| `PHP_FPM_START_SERVERS` | `2` | PHP-FPM 启动时创建的 worker 数 |
+| `PHP_FPM_MIN_SPARE_SERVERS` | `1` | 空闲 worker 下限 |
+| `PHP_FPM_MAX_SPARE_SERVERS` | `3` | 空闲 worker 上限 |
+| `PHP_FPM_MAX_REQUESTS` | `500` | 单个 worker 处理多少个请求后回收 |
+| `PHP_MEMORY_LIMIT` | `64M` | 单次 PHP 请求内存上限，处理大图时可临时抬高 |
+| `IMAGE_CACHE_LIMIT_MB` | `256` | 远端图片派生缓存上限；本地硬链接不占额外数据块；`0` 表示不保留远端缓存 |
 
-如果您不知道这些参数起什么作用，请不要随意修改，否则有爆内存风险。  
-面向个人自用以上参数保持默认值即可，多用户场景下可增大。
+PHP-FPM 参数只约束动态请求、回退与缓存回源；已发布图片的 Nginx 直出不受 `PHP_FPM_MAX_CHILDREN` 限制。若前置 CDN 缓存了 `/{key}.{ext}`，删除图片后需要自行刷新 CDN 缓存。
 
-> 注意：本版本图片全部走 PHP 代理输出，上面两个参数（`APACHE_MAX_REQUEST_WORKERS` / `PHP_MEMORY_LIMIT`）会直接影响图片访问的并发与可处理的最大图。图片较多或有他人引用你的图时，建议 `APACHE_MAX_REQUEST_WORKERS=25`、`PHP_MEMORY_LIMIT=256M`。
+## 回填、维护与压测
 
-### 图片代理与跨域
+### 在线回填
 
-图片统一由本站 `/{key}.{ext}` 代理输出，与被访问页面**同源**，因此：
+```bash
+docker exec lskypro php artisan lsky:backfill-objects --publish
+```
 
-- 不再需要为存储桶配置 CORS（对象存储直链已不再使用），图片编辑、canvas 取像素都不会遇到跨域问题；
-- 反向代理（nginx 等）需要把整站请求转发给本容器即可，无需额外为存储域名做转发；
-- 若你的站点前面还有一层 CDN，缓存的是本站的 `/{key}.{ext}`，图片删除后需要自行刷新 CDN 缓存。
+- 默认每批 100 张，可用 `--chunk=200` 调整；可重复执行，失败项不会写入 `object_id`，下次从断点继续。
+- 不带 `--publish` 时只登记内容对象与摘要；带 `--publish` 时同时为本地图片建立硬链接视图、为远端图片建立受上限约束的校验缓存。
+- 回填期间网站保持可用；未回填图片继续走原有 PHP 路径。
 
-## 关于这个仓库
+### 清理与修复
 
-- `src/` 是 vendored 的上游应用源码（上游已声明停止维护），本仓库在自己的分支上做了维护性修改与功能补充。
-- **相对上游改了哪些文件、为什么改**，全部登记在一份清单里，可随时自查：
+```bash
+docker exec lskypro php artisan lsky:image-delivery-maintenance
+```
+
+- 清理超龄的临时文件、隔离区与删除标记（默认 3600 秒，可用 `--quarantine-age=秒` 调整）。
+- 重试删除无引用对象及其源文件，修复失效的 `object_id` 引用与缩略图状态，并重新应用远端缓存上限。
+- 该命令只处理派生缓存和崩溃遗留，不删除仍被图片记录引用的原图。
+
+### 容量与性能测试
+
+`tools/benchmark-image-delivery.mjs` 只依赖 Node.js，可在资源配额之外对同一站点做闭环保底并发或开环恒定速率压测：
+
+```bash
+node tools/benchmark-image-delivery.mjs \
+  --urls urls.txt \
+  --base https://你的域名 \
+  --concurrency 20 --warmup 5 --duration 30
+
+node tools/benchmark-image-delivery.mjs \
+  --urls urls.txt \
+  --base https://你的域名 \
+  --rate 50 --warmup 5 --duration 30
+```
+
+`urls.txt` 每行一个图片地址，空行与 `#` 注释会被忽略。输出包含吞吐、字节速率、状态码分布、错误数与 p50/p95/p99/max 延迟。压测时应按真实比例覆盖图片热读、首次读取、缓存淘汰、列表、上传、删除与导出，并同时记录容器 CPU、内存、磁盘、网络与 SQLite 锁等待；不要把低流量单次延迟或缓存命中率当作容量结论。
+
+## 开发与验证
+
+- `src/` 是 vendored 的 Laravel 应用源码；`patches/` 是供人阅读的补丁存档，不参与镜像构建。
+- 前端上传优化源码在 `src/resources/js/upload-optimizer.js` 与 `src/resources/js/webp-worker.js`，构建产物位于 `src/public/js/`；两者需保持一致。
+- 行为与架构契约测试位于 `test/`（Node.js ≥ 22.22）：
 
   ```bash
-  bash tools/diff-vs-upstream.sh
+  cd test
+  npm ci
+  npm test
   ```
 
-  它会把仓库里的 `src/` 与上游快照逐文件对比，并校验所有偏差都落在"已知偏离清单"内 —— 只要它不报错，改动就恰好是清单里那些。
-
-- `patches/` 里是一份"给人看的"补丁存档（不参与构建 —— 构建用的就是 `src/` 里的文件）。
+  新增测试覆盖图片交付架构不变量、浏览器压缩阈值/取消/回退/内存回收/预览复用等路径；`test/php/` 还包含导出后端并发契约测试。
+- 推送到 `master` 或 `main`（以及 `v*` 标签）会触发 `.github/workflows/docker-amd64.yaml`：构建 `linux/amd64` 镜像、检查 PHP 版本与扩展、导出离线 `tar.gz`，并推送 GHCR 的 `sha-<短提交>`、默认分支 `latest` 或版本标签。
+- 旧的 `.github/workflows/build-image.yaml` 推送触发已停用，仅保留手动试构建；日常发布以 `docker-amd64.yaml` 为准。
+- 可用 `bash tools/diff-vs-upstream.sh` 核对 `src/` 相对上游快照的全部有意偏差。
 
 ## 许可与致谢
 
-- 应用本体：[lsky-org/lsky-pro](https://github.com/lsky-org/lsky-pro)（GPL-3.0）；`src/` 保留上游的 `LICENSE` 与全部署名。
-- Docker 打包：fork 自 [HalcyonAzure/lsky-pro-docker](https://github.com/HalcyonAzure/lsky-pro-docker)（AGPL-3.0），本仓库自身的打包脚本沿用该许可。
+- 应用本体：[lsky-org/lsky-pro](https://github.com/lsky-org/lsky-pro)（GPL-3.0）；`src/` 保留上游 `LICENSE` 与全部署名。
+- Docker 打包：fork 自 [HalcyonAzure/lsky-pro-docker](https://github.com/HalcyonAzure/lsky-pro-docker)（AGPL-3.0），本仓库打包脚本沿用该许可。
 
-## 非官方镜像，自用为主  
-使用前请自行判断是否符合你的需求与合规要求  
-如果有其他需求，请自行 Fork 修改，本人不提供维护保障，不保证处理 issue 和 PR  
-如果您喜欢这个仓库，还请您点个⭐，感谢！
+## 非官方镜像
+
+本项目以自用与自维护为主，不提供官方维护保障，也不保证处理所有 issue 或 PR。使用前请自行评估功能、合规与数据安全需求；生产升级前务必完整备份。

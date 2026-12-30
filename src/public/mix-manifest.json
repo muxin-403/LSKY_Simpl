@@ -14,6 +14,8 @@
     "/js/webp/meta.js": "/js/webp/meta.js",
     "/js/webp/webp_enc.js": "/js/webp/webp_enc.js",
     "/js/webp/webp_enc.wasm": "/js/webp/webp_enc.wasm",
+    "/js/webp/webp_enc_simd.js": "/js/webp/webp_enc_simd.js",
+    "/js/webp/webp_enc_simd.wasm": "/js/webp/webp_enc_simd.wasm",
     "/js/webp/LICENSE.txt": "/js/webp/LICENSE.txt",
     "/js/webp/LICENSE.codec.md": "/js/webp/LICENSE.codec.md",
     "/css/justified-gallery/justifiedGallery.min.css": "/css/justified-gallery/justifiedGallery.min.css",

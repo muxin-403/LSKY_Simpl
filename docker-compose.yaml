@@ -8,23 +8,14 @@ services:
     container_name: lskypro
     environment:
       - WEB_PORT=8089
-      # ---- Apache MPM（并发/内存占用）：不写就用镜像内置的低配默认值 ----
-      # 逐项覆盖：写哪个改哪个，没写的保持默认。默认见 README「Apache MPM」一节：
-      #   StartServers 2 / MinSpareServers 1 / MaxSpareServers 3 /
-      #   MaxRequestWorkers 5 / MaxConnectionsPerChild 5 / KeepAlive Off
-      # 例：并发大一点、子进程处理 5000 个请求后回收（0 = 永不回收，合法但内存只涨不落）
-      # - APACHE_MAX_REQUEST_WORKERS=25
-      # - APACHE_MAX_CONNECTIONS_PER_CHILD=5000
-      # 例：开 KeepAlive。省内存建议把超时压到 2 秒；两个可选变量不设就跟随 Apache
-      #     发行版默认（5 秒 / 100）。别写 0 —— 那是「不限制」，不是「更省」。
-      # - APACHE_KEEP_ALIVE=On
-      # - APACHE_KEEPALIVE_TIMEOUT=2
-      # - APACHE_MAX_KEEPALIVE_REQUESTS=50
-      # 例：其余三个一般不用动
-      # - APACHE_START_SERVERS=2
-      # - APACHE_MIN_SPARE_SERVERS=1
-      # - APACHE_MAX_SPARE_SERVERS=3
-      # 写错值只会把那一项退回默认值 + 日志警告，不会让容器起不来。
+      # ---- PHP-FPM（只限制动态请求；已发布的图片由 Nginx 直接发送）----
+      # 不写就用镜像默认：max_children=5 / start=2 / min_spare=1 /
+      # max_spare=3 / max_requests=500。Nginx 静态图片不受这些值限制。
+      # - PHP_FPM_MAX_CHILDREN=5
+      # - PHP_FPM_MAX_REQUESTS=500
+      #
+      # 远端图片的派生缓存上限；本地原件用硬链接，不占额外数据块。
+      # - IMAGE_CACHE_LIMIT_MB=256
       #
       # ---- PHP memory_limit（测试版默认 64M）：不写就用镜像默认 64M ----
       # 运行期覆盖、**不用重建镜像**。只接受 <数字>[KMG] 形状（如 256M / 1G），
@@ -39,7 +30,7 @@ services:
       - "9080:8089"
     networks:
       - lsky-net
-    # 容器日志轮转：docker 的 json-file 驱动默认**没有上限**，容器里 Apache 的访问日志
+    # 容器日志轮转：docker 的 json-file 驱动默认**没有上限**，容器里 Nginx 的访问日志
     # 又全部软链到 stdout ⇒ 一直追加到宿主盘上（/var/lib/docker/containers/…-json.log）。
     # 这里给它一个上限（单文件 10m、最多留 3 个）。注意：对已经在运行的容器，
     # 改这份 compose 需要 recreate 才会生效（不 recreate 就还是旧设置）。

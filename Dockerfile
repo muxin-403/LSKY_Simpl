@@ -16,15 +16,13 @@
 #   4. install-php-extensions 钉到具体版本，不再用 latest
 #   5. 构建期自证：① 我们从不修改的上游文件按上游 md5 校验（快照没被动过）
 #      ② 补丁产物与「有意偏离上游」的 composer.lock 按预期 md5 校验（改了不更新就构建失败）
-#   6. 运行时加固（F23，2026-09-30）：PHP 关掉 expose_php / display_errors
-#      （/usr/local/etc/php/conf.d/zz-lsky-hardening.ini）、Apache 关掉版本号外泄
-#      （/etc/apache2/conf-enabled/zz-lsky-hardening.conf：ServerTokens Prod + ServerSignature Off），
-#      两处都带构建期断言；CI 的「Verify published image」再对真实响应头断言一次。
+#   6. 运行时加固：PHP 关掉 expose_php / display_errors
+#      （/usr/local/etc/php/conf.d/zz-lsky-hardening.ini），Nginx 关闭 server_tokens；
+#      CI 的「Verify published image」再对真实响应头断言一次。
 #   7. 认证类 POST 加路由级节流（src/routes/auth.php：login/register/forgot-password/confirm-password）
 #   8. 测试版内存收紧（2026-10-01）：PHP memory_limit 收到 64M（可运行时用 env PHP_MEMORY_LIMIT
 #      覆盖，entrypoint 渲染进上面的 hardening ini）、opcache memory_consumption 128→64、
-#      Apache MaxConnectionsPerChild 保持默认 5（低流量站，每 ~3 分钟换班开销可忽略，
-#      取最严的内存纪律；可运行时用 env APACHE_MAX_CONNECTIONS_PER_CHILD 覆盖，0 = 永不回收）。
+#      PHP-FPM 默认 5 个动态 worker / 500 次后回收；Nginx 图片热读不受 worker 数限制。
 #      详见各段注释与 CI「Verify published image」的新断言。
 #
 # 构建：docker build -t lsky-pro-docker .
@@ -40,6 +38,9 @@ ARG LSKY_COMMIT=38d52c4609eb85236b45ac75acac2ced55174953
 ARG PHP_VERSION=8.3
 ARG DEBIAN_RELEASE=bookworm
 ARG PHP_EXT_INSTALLER_VERSION=2.12.0
+# CI resolves this tag to an immutable digest. Keeping the full reference in
+# one ARG also lets local builds use the official tag without editing FROM.
+ARG PHP_FPM_IMAGE_REF=php:8.3-fpm-bookworm@sha256:9fb1ae5da3e6593cf37d1194317f3334325f5fbd8f75f7c6d9dba6467e1ceba5
 
 # ---------------------------------------------------------------------------
 # F15：基镜像钉 digest —— 上游重推 tag（同 tag 指向新内容）时，构建出来的仍是同一份东西。
@@ -71,7 +72,6 @@ ARG PHP_EXT_INSTALLER_VERSION=2.12.0
 #   php:8.3-apache-bookworm -> sha256:d83083423e44f7a9313be424487f7b2dbe5152a8692bba3fe4d17d73f85a676c
 # 注意这两个 digest 是**多架构 index** 的 digest（与上面 9-30 那两条同形），不是单平台清单的。
 ARG PHP_CLI_IMAGE_DIGEST=sha256:50ed8aed255ea67a49f50b9499bf96745dfa247262da83323c18dc1a07a8ee0d
-ARG PHP_APACHE_IMAGE_DIGEST=sha256:d83083423e44f7a9313be424487f7b2dbe5152a8692bba3fe4d17d73f85a676c
 
 FROM php:${PHP_VERSION}-cli-${DEBIAN_RELEASE}@${PHP_CLI_IMAGE_DIGEST} AS build
 
@@ -141,7 +141,7 @@ RUN printf '%s\n' \
         'ac80d670bec46f56cdf9a4bdaba53ef1  ./config/convention.php' \
         'c3d84e42370fea86239a8a076492a215  ./routes/web.php' \
         'c1ab546f3e7f5237c1d45435171858ce  ./routes/auth.php' \
-        'b9fddf789bceac0a21e512bd74d7dea5  ./app/Services/ImageService.php' \
+        'aeb232c68ac95b1e4cb296fd8765a539  ./app/Services/ImageService.php' \
     | md5sum -c -
 
 # 有意偏离上游的另一个文件：composer.lock。
@@ -267,7 +267,7 @@ RUN APP_SRC_MD5=$(LC_ALL=C find app config routes lang -type f -print0 2>/dev/nu
         > .code-revision \
     && cat .code-revision
 
-FROM php:${PHP_VERSION}-apache-${DEBIAN_RELEASE}@${PHP_APACHE_IMAGE_DIGEST}
+FROM ${PHP_FPM_IMAGE_REF}
 
 ARG LSKY_COMMIT
 ARG PHP_EXT_INSTALLER_VERSION
@@ -292,50 +292,6 @@ ARG PHP_EXT_INSTALLER_SHA256=3f49c71fa66c79b8b2b96bc0ce92885dafd7946f3b5a46f545b
 RUN curl -fsSL -o /usr/local/bin/install-php-extensions \
         "https://github.com/mlocati/docker-php-extension-installer/releases/download/${PHP_EXT_INSTALLER_VERSION}/install-php-extensions" \
     && echo "${PHP_EXT_INSTALLER_SHA256}  /usr/local/bin/install-php-extensions" | sha256sum -c -
-
-# 开启SSL
-RUN a2enmod ssl && a2ensite default-ssl
-
-# F21 修正（CI 实撞，2026-09-30）：Debian 自带的 /etc/apache2/sites-available/default-ssl.conf
-# 由上面的 a2ensite 启用，而它**仍指向被删掉的那对 snakeoil 证书文件** → Apache 启动时配置校验报
-#   AH00526: SSLCertificateFile: file '/etc/ssl/certs/ssl-cert-snakeoil.pem' does not exist or is empty
-# 整个 Apache 起不来（症状很难认：容器进程在、安装页返回 000）。
-# 把它也指到入口脚本运行期生成的那对证书（路径固定，与 000-default.conf.template 的 HTTPS vhost 一致）。
-# 护栏按**文件路径**判而不是按 "snakeoil" 这个词判 —— 该文件里有一句提到 snakeoil 的注释是正常的。
-# （本地在真容器里模拟过：改完 + 证书就位 → apache2ctl -t 输出 Syntax OK）
-RUN sed -i \
-        -e 's#/etc/ssl/certs/ssl-cert-snakeoil.pem#/etc/apache2/ssl/lsky-selfsigned.crt#' \
-        -e 's#/etc/ssl/private/ssl-cert-snakeoil.key#/etc/apache2/ssl/lsky-selfsigned.key#' \
-        /etc/apache2/sites-available/default-ssl.conf \
-    && ! grep -rn '/etc/ssl/certs/ssl-cert-snakeoil\|/etc/ssl/private/ssl-cert-snakeoil' /etc/apache2/ \
-    && grep -q 'lsky-selfsigned.crt' /etc/apache2/sites-available/default-ssl.conf
-
-# ---------------------------------------------------------------------------
-# F23：Apache 版本号外泄 —— 关掉 Server 头里的精确版本与页脚签名。
-#   实测（2026-09-30，docker run 已发布镜像）：响应头 `Server: Apache/2.4.68 (Debian)`。
-#   （同一次探测还看到 `X-Powered-By: PHP/8.3.35` —— 那条由下面的 PHP ini 加固负责。）
-#   ServerTokens Prod  → Server 头只发 "Apache"（不带版本 / 模块 / OS）；
-#   ServerSignature Off → 错误页与目录列表不再追加 "Apache/2.4.68 (Debian) Server at …" 页脚
-#                        （Debian 出厂默认本就是 Off，这里显式写死：基镜像换版本时默认值可能变）。
-#   为什么放 conf-enabled 的独立文件、而不是 000-default.conf.template 那个 vhost 模板：
-#     ① ServerTokens 是**全局（main server config）指令**，写进 <VirtualHost> 里 Apache 会直接
-#        拒绝加载该配置（"ServerTokens not allowed in <VirtualHost> context"）→ 整站起不来；
-#        它必须落在全局上下文，而模板整份就是 vhost。
-#     ② 那个模板同时管 HTTPS vhost、目录权限等一堆东西，改它等于改 vhost 行为，风险面远大于
-#        「加一个 conf-enabled 文件」。
-#     ③ apache2.conf 先 IncludeOptional mods-enabled/ 再 IncludeOptional conf-enabled/，入口
-#        脚本写 mpm.conf 也走这里；conf-enabled 不会被入口脚本覆写，换镜像照样生效。
-#   构建期自证：① 文件真的在；② 两行**逐行精确**在里面（grep -qx，不是模糊包含）。
-#   语法由真容器自证（CI 的 smoke 步骤会起容器跑 Apache，配置写错站点就起不来）。
-# ---------------------------------------------------------------------------
-RUN printf '%s\n' \
-        '# fork 加固（F23）：不对外泄露 Apache 精确版本' \
-        'ServerTokens Prod' \
-        'ServerSignature Off' \
-        > /etc/apache2/conf-enabled/zz-lsky-hardening.conf \
-    && test -f /etc/apache2/conf-enabled/zz-lsky-hardening.conf \
-    && grep -qx 'ServerTokens Prod' /etc/apache2/conf-enabled/zz-lsky-hardening.conf \
-    && grep -qx 'ServerSignature Off' /etc/apache2/conf-enabled/zz-lsky-hardening.conf
 
 # ftp 必须**显式**装进运行时镜像：官方 php:8.1 镜像自带 ftp，php:8.3 的没有
 # （2026-09-28 换 8.3 时 CI 实测：builder 阶段 composer install 直接失败，
@@ -365,9 +321,9 @@ RUN printf '%s\n' \
 # redis 6.4.0 新增 phpser 配置项，安装器 2.12.0 会把 lz4 的回答传给 phpser。
 # 固定使用已验证的 6.3.0，扩展安装失败时直接终止本层构建。
 RUN apt-get update && \
-    apt-get install -y gettext && \
+    apt-get install -y gettext nginx supervisor curl gzip openssl && \
     apt-get clean && rm -rf /var/cache/apt/* && rm -rf /var/lib/apt/lists/* && rm -rf /tmp/*  && \
-    a2enmod rewrite && chmod +x /usr/local/bin/install-php-extensions && \
+    chmod +x /usr/local/bin/install-php-extensions && \
     install-php-extensions imagick bcmath pdo_mysql pdo_pgsql redis-6.3.0 ftp
 
 RUN set -e; \
@@ -440,12 +396,18 @@ RUN printf '%s\n' \
 # 所以镜像里**不再有任何证书/私钥文件**。openssl 必须存在 —— 由下面的护栏钉住。
 
 COPY --from=build /build /var/www/lsky/
-COPY ./000-default.conf.template /etc/apache2/sites-enabled/
-COPY ./ports.conf.template /etc/apache2/
-# Apache MPM 模板：入口脚本会把它（按 APACHE_* 渲染后）写到 /etc/apache2/conf-enabled/mpm.conf，
-# 覆盖 mods-enabled 里 mpm_prefork.conf 的出厂值（apache2.conf 先 include mods-enabled 再 include conf-enabled）。
-COPY ./mpm.conf.template /etc/apache2/
+COPY ./nginx.conf.template /etc/nginx/nginx.conf.template
+COPY ./php-fpm.conf.template /etc/php-fpm.d/lsky.conf.template
+COPY ./supervisord.conf /etc/supervisor/lsky.conf
 COPY entrypoint.sh /
+
+RUN rm -f /usr/local/etc/php-fpm.d/www.conf \
+    && mkdir -p /etc/nginx/ssl /etc/php-fpm.d /run/php \
+    && find /var/www/lsky/public -type f \
+        \( -name '*.js' -o -name '*.css' -o -name '*.svg' -o -name '*.json' \) \
+        -size +1k -exec gzip -9 -k -n {} \; \
+    && test -f /var/www/lsky/public/js/app.js.gz \
+    && nginx -t
 
 # 数据安全护栏：强制同步的排除清单缺任何一项都可能覆盖站点数据/配置，缺了就构建失败。
 # （镜像自带入口脚本运行时才会执行，这里只做静态断言，保证清单不被误删。）
@@ -462,17 +424,27 @@ RUN grep -q -- '--exclude=.\/.env' /entrypoint.sh \
     && grep -q 'tar cf - --exclude=./.env --exclude=./.code-revision' /entrypoint.sh \
     && grep -q 'cp -a "$IMAGE_MARKER" "$VOLUME_MARKER"' /entrypoint.sh
 
-# MPM 模板护栏：模板必须真的进镜像、入口脚本必须真的往 conf-enabled 写（漏了 COPY 或改了目标路径就构建失败）。
-# 这里只做静态断言；渲染/覆盖是否生效由 CI 里的真容器自证（Verify Apache MPM defaults and overrides）。
-RUN test -f /etc/apache2/mpm.conf.template \
-    && test -d /etc/apache2/conf-enabled \
-    && grep -q 'conf-enabled/mpm.conf' /entrypoint.sh \
-    && grep -q 'APACHE_START_SERVERS' /etc/apache2/mpm.conf.template \
-    && grep -q 'APACHE_MIN_SPARE_SERVERS' /etc/apache2/mpm.conf.template \
-    && grep -q 'APACHE_MAX_SPARE_SERVERS' /etc/apache2/mpm.conf.template \
-    && grep -q 'APACHE_MAX_REQUEST_WORKERS' /etc/apache2/mpm.conf.template \
-    && grep -q 'APACHE_MAX_CONNECTIONS_PER_CHILD' /etc/apache2/mpm.conf.template \
-    && grep -q 'APACHE_KEEP_ALIVE' /etc/apache2/mpm.conf.template
+RUN test -f /etc/nginx/nginx.conf.template \
+    && test -f /etc/php-fpm.d/lsky.conf.template \
+    && test -f /etc/supervisor/lsky.conf \
+    && grep -q 'storage/app/public-images' /etc/nginx/nginx.conf.template \
+    && grep -q 'try_files $uri @lsky_php' /etc/nginx/nginx.conf.template \
+    && grep -q 'internal;' /etc/nginx/nginx.conf.template \
+    && grep -q 'pm.max_children = ${PHP_FPM_MAX_CHILDREN}' /etc/php-fpm.d/lsky.conf.template \
+    && WEB_PORT=8089 HTTPS_PORT=8088 envsubst '${WEB_PORT} ${HTTPS_PORT}' \
+        < /etc/nginx/nginx.conf.template > /etc/nginx/lsky-test.conf \
+    && PHP_FPM_MAX_CHILDREN=5 PHP_FPM_START_SERVERS=2 PHP_FPM_MIN_SPARE_SERVERS=1 \
+        PHP_FPM_MAX_SPARE_SERVERS=3 PHP_FPM_MAX_REQUESTS=500 \
+        envsubst '${PHP_FPM_MAX_CHILDREN} ${PHP_FPM_START_SERVERS} ${PHP_FPM_MIN_SPARE_SERVERS} ${PHP_FPM_MAX_SPARE_SERVERS} ${PHP_FPM_MAX_REQUESTS}' \
+        < /etc/php-fpm.d/lsky.conf.template > /tmp/lsky-fpm-test.conf \
+    && mkdir -p /etc/nginx/ssl /var/www/html/public \
+    && openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=lsky-pro' \
+        -keyout /etc/nginx/ssl/lsky-selfsigned.key \
+        -out /etc/nginx/ssl/lsky-selfsigned.crt >/dev/null 2>&1 \
+    && nginx -t -c /etc/nginx/lsky-test.conf \
+    && php-fpm -t -y /tmp/lsky-fpm-test.conf \
+    && rm -f /etc/nginx/lsky-test.conf /tmp/lsky-fpm-test.conf \
+        /etc/nginx/ssl/lsky-selfsigned.key /etc/nginx/ssl/lsky-selfsigned.crt
 
 # F10 护栏：健康检查要用的 curl 在运行镜像里真的存在（php:*-apache 自带，但别依赖「我记得它自带」）。
 RUN command -v curl > /dev/null
@@ -484,6 +456,9 @@ WORKDIR /var/www/html/
 VOLUME /var/www/html
 ENV WEB_PORT=8089
 ENV HTTPS_PORT=8088
+ENV IMAGE_DIRECT_DELIVERY=true
+ENV IMAGE_ACCEL_REDIRECT=true
+ENV IMAGE_CACHE_LIMIT_MB=256
 EXPOSE ${WEB_PORT}
 EXPOSE ${HTTPS_PORT}
 
@@ -500,4 +475,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
 
 RUN chmod a+x /entrypoint.sh
 ENTRYPOINT ["/entrypoint.sh"]
-CMD ["apachectl","-D","FOREGROUND"]
+CMD ["supervisord","-c","/etc/supervisor/lsky.conf"]

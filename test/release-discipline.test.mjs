@@ -91,17 +91,17 @@ pinPairs.forEach(({ md5, file }) => {
 
 /* ── ①b 基镜像安全基线 ─────────────────────────────────────────────────────── */
 // 2026-10-21 PHP 官方发了安全版本（8.3.36）：CVE-2026-109618 / CVE-2026-109619 两个
-// CVSS 9.2 的可未认证 RCE，其中一条**在应用代码执行之前**就能触发，而官方点名的最高风险
-// 形态正是 Apache + mod_php —— 本镜像就是。基镜像是按 digest 钉死的（见 F15），意味着
+// CVSS 9.2 的可未认证 RCE，其中一条**在应用代码执行之前**就能触发。运行时现在使用
+// PHP-FPM，但基镜像仍必须按 digest 钉死（见 F15），意味着
 // 上游的安全修复**不会自己进来**；这里就守「别把 digest 退回有洞的那一版」。
 section('基镜像安全基线（PHP 8.3.36）');
 {
     const cli = (DOCKERFILE.match(/^ARG PHP_CLI_IMAGE_DIGEST=(sha256:[0-9a-f]{64})$/m) || [])[1];
-    const apache = (DOCKERFILE.match(/^ARG PHP_APACHE_IMAGE_DIGEST=(sha256:[0-9a-f]{64})$/m) || [])[1];
-    assert(!!cli && !!apache, '两个基镜像 digest 都以 ARG 形式完整给出（64 位 hex）',
-        `cli=${cli} apache=${apache}`);
+    const runtime = (DOCKERFILE.match(/^ARG PHP_FPM_IMAGE_REF=php:8\.3-fpm-bookworm@(sha256:[0-9a-f]{64})$/m) || [])[1];
+    assert(!!cli && !!runtime, '两个基镜像 digest 都以 ARG 形式完整给出（64 位 hex）',
+        `cli=${cli} runtime=${runtime}`);
     assert(/FROM php:\$\{PHP_VERSION\}-cli-\$\{DEBIAN_RELEASE\}@\$\{PHP_CLI_IMAGE_DIGEST\}/.test(DOCKERFILE)
-        && /FROM php:\$\{PHP_VERSION\}-apache-\$\{DEBIAN_RELEASE\}@\$\{PHP_APACHE_IMAGE_DIGEST\}/.test(DOCKERFILE),
+        && /FROM \$\{PHP_FPM_IMAGE_REF\}/.test(DOCKERFILE),
         '两个 FROM 都仍然带 @digest（只留 tag = 基镜像随上游漂移）');
 
     // 已知有洞的一版：PHP 8.3.35 的 index digest。退回它们 = 把两个 RCE 又装回镜像里。
@@ -109,7 +109,7 @@ section('基镜像安全基线（PHP 8.3.36）');
         'sha256:4687aec76c4a895b68b91bcd5e48f1ba7a3dea120f6de50bba7e1a93af5372dd': 'php:8.3-cli-bookworm',
         'sha256:06df07e2e1d72581dde4fd97bc98d2d0b78686fc13d6a041c520da9a6ce73055': 'php:8.3-apache-bookworm',
     };
-    const hit = [cli, apache].filter((d) => d && vulnerable[d]);
+    const hit = [cli, runtime].filter((d) => d && vulnerable[d]);
     assert(hit.length === 0,
         '基镜像不在 PHP 8.3.35 那一版（CVE-2026-109618 / CVE-2026-109619）',
         hit.map((d) => `${vulnerable[d]}=${d.slice(0, 20)}…`).join(', '));

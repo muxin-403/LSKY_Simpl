@@ -13,7 +13,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use League\Flysystem\Filesystem;
 
@@ -57,6 +56,7 @@ class Image extends Model
 
     protected $fillable = [
         'key',
+        'object_id',
         'path',
         'name',
         'origin_name',
@@ -78,6 +78,7 @@ class Image extends Model
         'album_id',
         'group_id',
         'strategy_id',
+        'object_id',
     ];
 
     protected $casts = [
@@ -86,6 +87,7 @@ class Image extends Model
         'album_id' => 'integer',
         'group_id' => 'integer',
         'strategy_id' => 'integer',
+        'object_id' => 'integer',
         'width' => 'integer',
         'height' => 'integer',
         'size' => 'float',
@@ -104,30 +106,6 @@ class Image extends Model
     {
         static::creating(function (self $image) {
             $image->key = $image->generateKey();
-        });
-
-        static::deleting(function (self $image) {
-            // TODO 检测是否启用了队列，放置队列中异步删除
-            // 在当前图片所属的策略中是否存在其他相同 md5 和 sha1 的记录，没有则可以删除物理文件
-            if (!static::query()
-                ->where('strategy_id', $image->strategy_id)
-                ->where('id', '<>', $image->id)
-                ->where('md5', $image->md5)
-                ->where('sha1', $image->sha1)
-                ->exists()
-            ) {
-                // 删除本地缓存文件
-                try {
-                    // 删除物理文件
-                    $image->filesystem()->delete($image->pathname);
-                    @unlink(public_path($image->getThumbnailPathname()));
-                    // 删除缓存
-                    Cache::forget($image->contentCacheKey());
-                    Cache::forget('image_'.$image->key);
-                } catch (\Throwable $e) {
-                    Utils::e($e, '删除物理文件时发生异常');
-                }
-            }
         });
     }
 
@@ -316,9 +294,23 @@ class Image extends Model
     public function thumbUrl(): Attribute
     {
         return new Attribute(function () {
-            $pathname = $this->getThumbnailPathname();
+            /** @var ImageObject|null $object */
+            $object = $this->relationLoaded('object')
+                ? $this->object
+                : ($this->object_id ? $this->object()->first() : null);
 
-            // 没有缩略图则返回原图
+            if ($object !== null) {
+                if (! $object->thumbnail_available || ! $object->thumbnail_path) {
+                    return $this->url;
+                }
+
+                return asset($object->thumbnail_path);
+            }
+
+            $pathname = trim(config('app.thumbnail_path'), '/')."/{$this->md5}.png";
+
+            // Legacy rows without an object keep the old existence check until
+            // lsky:image-objects --backfill has processed them.
             if (! file_exists(public_path($pathname))) {
                 return $this->url;
             }
@@ -370,6 +362,11 @@ class Image extends Model
         return $this->belongsTo(Strategy::class, 'strategy_id', 'id');
     }
 
+    public function object(): BelongsTo
+    {
+        return $this->belongsTo(ImageObject::class, 'object_id', 'id');
+    }
+
     public function tags(): BelongsToMany
     {
         // fork 新增：图片标签（中间表 image_tag 无时间戳）
@@ -378,6 +375,14 @@ class Image extends Model
 
     public function getThumbnailPathname(): string
     {
+        /** @var ImageObject|null $object */
+        $object = $this->relationLoaded('object')
+            ? $this->object
+            : ($this->object_id ? $this->object()->first() : null);
+        if ($object !== null && $object->thumbnail_path) {
+            return trim($object->thumbnail_path, '/');
+        }
+
         return trim(config('app.thumbnail_path'), '/')."/{$this->md5}.png";
     }
 

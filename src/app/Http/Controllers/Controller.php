@@ -10,6 +10,7 @@ use App\Http\Result;
 use App\Models\Group;
 use App\Models\Image;
 use App\Models\User;
+use App\Services\ImageDelivery;
 use App\Services\ImageService;
 use App\Utils;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -139,11 +140,11 @@ class Controller extends BaseController
      * 全站图片都走这里（`Image::url()` 恒返回本站地址），所以这条路径是全站最大流量入口。
      * 启用回源缓存时读取完整原件，其余请求直接流式输出。
      */
-    public function output(Request $request): Response|StreamedResponse
+    public function output(Request $request, ImageDelivery $delivery): Response|StreamedResponse
     {
         /** @var Image $image */
         $image = Image::query()
-            ->with(['group', 'strategy'])
+            ->with(['group', 'strategy', 'object'])
             ->where('key', $request->route('key'))
             ->where('extension', strtolower($request->route('extension')))
             ->firstOr(fn() => abort(404));
@@ -153,22 +154,56 @@ class Controller extends BaseController
         if (is_null($image->strategy) || is_null($image->group)) {
             abort(404);
         }
+        if ($delivery->isTombstoned($image)) {
+            abort(404);
+        }
 
         $extension = $image->extension;
         $configs = $image->group->configs;
+        $mimetype = self::MIME_TYPES[$extension] ?? 'application/octet-stream';
 
-        $headers = $this->imageHeaders($image);
+        if ($delivery->enabled() && $image->object !== null) {
+            $published = $delivery->publishedPath($image);
 
-        // 条件请求：ETag 命中直接 304，省掉一次后端读取，减少远端存储的回源开销。
-        if ($request->headers->get('If-None-Match') === $headers['ETag']) {
-            return response('', 304, ['ETag' => $headers['ETag'], 'Cache-Control' => $headers['Cache-Control']]);
+            // A local miss is a cheap hardlink, not a second disk copy. Publish
+            // first and let the proxy send the bytes when X-Accel is available.
+            if ($published === null && (int) $image->strategy->key === StrategyKey::Local) {
+                try {
+                    $delivery->publish($image);
+                    $published = $delivery->publishedPath($image);
+                } catch (\Throwable $e) {
+                    Utils::e($e, '本地图片发布直接交付视图失败');
+                }
+            }
+
+            if ($published !== null) {
+                $headers = $this->imageHeaders($image, $published);
+                if ($this->isNotModified($request, $headers['ETag'], (int) @filemtime($published))) {
+                    return response('', 304, $headers);
+                }
+
+                $internal = $delivery->internalUri($image);
+                if ($delivery->accelEnabled() && $internal !== null) {
+                    return response('', 200, $headers + [
+                        'Content-Type' => $mimetype,
+                        'X-Accel-Redirect' => $internal,
+                    ]);
+                }
+
+                return $this->streamPath($published, $headers + ['Content-Type' => $mimetype]);
+            }
         }
 
-        $mimetype = self::MIME_TYPES[$extension] ?? 'application/octet-stream';
+        $headers = $this->imageHeaders($image);
+        if ($this->isNotModified($request, $headers['ETag'], null)) {
+            return response('', 304, $headers);
+        }
 
         $cacheTtl = (int)$configs->get(GroupConfigKey::ImageCacheTtl, 0);
         // 只给远端存储做服务端缓存：本地策略直接流式读盘，缓存只会白占一份磁盘。
-        $useCache = $cacheTtl > 0 && in_array($image->strategy->key, [StrategyKey::Webdav, StrategyKey::OpenList], true);
+        $useCache = ($image->object === null || ! $delivery->enabled())
+            && $cacheTtl > 0
+            && in_array($image->strategy->key, [StrategyKey::Webdav, StrategyKey::OpenList], true);
 
         if ($useCache) {
             // 回源缓存需要把整个文件读入内存。
@@ -192,11 +227,31 @@ class Controller extends BaseController
 
         // 流式分支：必须在 return 之前把流打开 —— 远端 401/404 还能 abort(404)，
         // 放进回调里再抛异常时响应头已经发出去了，只能吐半个文件。
-        try {
-            $stream = $image->filesystem()->readStream($image->pathname);
-        } catch (FilesystemException $e) {
-            Utils::e($e, '图片输出时出现异常');
+        $stream = null;
+        $lastError = null;
+        $readPaths = array_values(array_unique(array_filter([
+            $image->object?->source_path,
+            $image->pathname,
+        ])));
+        foreach ($readPaths as $readPath) {
+            try {
+                $stream = $image->filesystem()->readStream($readPath);
+                if (is_resource($stream)) {
+                    break;
+                }
+            } catch (FilesystemException $e) {
+                $lastError = $e;
+            }
+        }
+        if (! is_resource($stream)) {
+            if ($lastError !== null) {
+                Utils::e($lastError, '图片输出时出现异常');
+            }
             abort(404);
+        }
+
+        if ($delivery->enabled() && $image->object !== null && (int) $image->strategy->key !== StrategyKey::Local) {
+            return $this->streamAndCache($image, $stream, $headers + ['Content-Type' => $mimetype], $delivery);
         }
 
         return response()->stream(function () use ($stream) {
@@ -205,6 +260,117 @@ class Controller extends BaseController
                 fclose($stream);
             }
         }, 200, $headers + ['Content-Type' => $mimetype]);
+    }
+
+    private function streamPath(string $path, array $headers): StreamedResponse
+    {
+        return response()->stream(function () use ($path) {
+            $stream = @fopen($path, 'rb');
+            if (is_resource($stream)) {
+                fpassthru($stream);
+                fclose($stream);
+            }
+        }, 200, $headers);
+    }
+
+    /**
+     * Stream a cold remote read to the client and, independently, to a
+     * checksum-verified temporary file. Cache failures never truncate or fail
+     * the client response; only a complete, matching object is published.
+     */
+    private function streamAndCache(
+        Image $image,
+        $stream,
+        array $headers,
+        ImageDelivery $delivery
+    ): StreamedResponse {
+        return response()->stream(function () use ($image, $stream, $delivery) {
+            $temporary = null;
+            $cache = null;
+            $hash = hash_init('sha256');
+            $size = 0;
+            $cacheHealthy = true;
+
+            if (! is_resource($stream)) {
+                return;
+            }
+
+            try {
+                $temporary = $delivery->temporaryFile('cold-');
+                $cache = @fopen($temporary, 'xb');
+                if (! is_resource($cache)) {
+                    $cache = null;
+                    $cacheHealthy = false;
+                }
+            } catch (\Throwable $cacheError) {
+                $temporary = null;
+                $cache = null;
+                $cacheHealthy = false;
+                Utils::e($cacheError, '创建远端图片回填临时文件失败');
+            }
+
+            try {
+                while (! feof($stream) && ! connection_aborted()) {
+                    $chunk = fread($stream, 65536);
+                    if ($chunk === false) {
+                        break;
+                    }
+                    if ($chunk === '') {
+                        continue;
+                    }
+
+                    echo $chunk;
+                    if (ob_get_level() > 0) {
+                        @ob_flush();
+                    }
+                    flush();
+
+                    hash_update($hash, $chunk);
+                    $size += strlen($chunk);
+
+                    if ($cacheHealthy && is_resource($cache)) {
+                        $offset = 0;
+                        while ($offset < strlen($chunk)) {
+                            $written = fwrite($cache, substr($chunk, $offset));
+                            if ($written === false || $written === 0) {
+                                $cacheHealthy = false;
+                                break;
+                            }
+                            $offset += $written;
+                        }
+                    }
+                }
+
+                $digest = hash_final($hash);
+                if (is_resource($cache)) {
+                    fflush($cache);
+                    fclose($cache);
+                    $cache = null;
+                }
+
+                if (
+                    $cacheHealthy
+                    && ! connection_aborted()
+                    && $size === (int) $image->object->byte_size
+                    && hash_equals((string) $image->object->sha256, $digest)
+                    && $temporary !== null
+                ) {
+                    $delivery->publish($image, $temporary, true);
+                }
+            } catch (\Throwable $e) {
+                Utils::e($e, '远端图片流式回填缓存失败');
+            } finally {
+                if (is_resource($cache)) {
+                    fclose($cache);
+                }
+                if (is_resource($stream)) {
+                    fclose($stream);
+                }
+                if ($temporary !== null && is_file($temporary)) {
+                    @unlink($temporary);
+                }
+            }
+        }, 200, $headers);
     }
 
     /**
@@ -233,12 +399,52 @@ class Controller extends BaseController
      * `! $response->getContent()` 时直接返回，而 StreamedResponse::getContent() 恒为 false
      * ⇒ 流式响应拿不到任何缓存头。所以这里显式给。
      */
-    private function imageHeaders(Image $image): array
+    private function imageHeaders(Image $image, ?string $published = null): array
     {
+        $etag = '"raw-'.$image->md5.'"';
+        if ($published !== null) {
+            $stat = @stat($published);
+            if ($stat !== false) {
+                // Matches Nginx's ngx_http_set_etag(): hex(mtime)-hex(size).
+                $etag = sprintf('"%x-%x"', $stat['mtime'], $stat['size']);
+            }
+        }
+
         return [
-            'ETag' => '"raw-'.$image->md5.'"',
+            'ETag' => $etag,
             'Cache-Control' => 'public, max-age=31536000, immutable',
             'X-Content-Type-Options' => 'nosniff',
+            'Accept-Ranges' => 'none',
         ];
+    }
+
+    private function isNotModified(Request $request, string $etag, ?int $lastModified): bool
+    {
+        $ifNoneMatch = $request->headers->get('If-None-Match');
+        if ($ifNoneMatch !== null) {
+            foreach (explode(',', $ifNoneMatch) as $candidate) {
+                $candidate = trim($candidate);
+                if ($candidate === '*') {
+                    return true;
+                }
+                if (preg_match('/^(?:W\/)?"(?:.*)"$/', $candidate)) {
+                    $candidate = preg_replace('/^W\//', '', $candidate);
+                }
+                if (hash_equals($etag, (string) $candidate)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        $ifModifiedSince = $request->headers->get('If-Modified-Since');
+        if ($lastModified !== null && $ifModifiedSince !== null) {
+            $since = strtotime($ifModifiedSince);
+
+            return $since !== false && $lastModified <= $since;
+        }
+
+        return false;
     }
 }

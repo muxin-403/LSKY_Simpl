@@ -102,10 +102,17 @@ class GroupController extends Controller
             if ($group->is_default || $group->is_guest) {
                 return $this->fail('默认组和游客组无法删除');
             }
+            $images = $group->images()->with('object')->select('id', 'key', 'extension', 'object_id')->get();
+            foreach ($images as $image) {
+                app(\App\Services\ImageDelivery::class)->evictView($image);
+            }
             DB::transaction(function () use ($group) {
                 $group->users()->update(['group_id' => Group::query()->where('is_default', true)->value('id')]);
                 $group->delete();
             });
+            foreach ($images as $image) {
+                app(\App\Services\ImageDelivery::class)->evictView($image);
+            }
         }
         return $this->success('删除成功');
     }
@@ -115,9 +122,10 @@ class GroupController extends Controller
         /** @var Group $group */
         if ($group = Group::query()->find($request->route('id'))) {
             /** @var Image $image */
-            foreach ($group->images()->select('key')->cursor() as $image) {
+            foreach ($group->images()->with('object')->select('id', 'key', 'extension', 'object_id')->cursor() as $image) {
                 Cache::forget($image->contentCacheKey());
                 Cache::forget('image_'.$image->key);
+                app(\App\Services\ImageDelivery::class)->evictView($image);
             }
         }
         return $this->success('清除成功');

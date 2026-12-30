@@ -69,6 +69,11 @@ class StrategyController extends Controller
             $strategy->save();
             $strategy->groups()->sync($validated['groups'] ?? []);
         });
+        if ($strategy->wasChanged('configs') || $strategy->wasChanged('key')) {
+            foreach ($strategy->images()->with('object')->select('id', 'key', 'extension', 'object_id')->cursor() as $image) {
+                app(\App\Services\ImageDelivery::class)->evictView($image);
+            }
+        }
         return $this->success('保存成功');
     }
 
@@ -76,10 +81,17 @@ class StrategyController extends Controller
     {
         /** @var Strategy $strategy */
         if ($strategy = Strategy::query()->find($request->route('id'))) {
+            $images = $strategy->images()->with('object')->select('id', 'key', 'extension', 'object_id')->get();
+            foreach ($images as $image) {
+                app(\App\Services\ImageDelivery::class)->evictView($image);
+            }
             DB::transaction(function () use ($strategy) {
                 $strategy->images()->update(['strategy_id' => null]);
                 $strategy->delete();
             });
+            foreach ($images as $image) {
+                app(\App\Services\ImageDelivery::class)->evictView($image);
+            }
         }
         return $this->success('删除成功');
     }

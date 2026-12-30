@@ -61,21 +61,28 @@ render_conf() { # $1=模板 $2=目标
     return 0
 }
 
-render_conf /etc/apache2/sites-enabled/000-default.conf.template /etc/apache2/sites-enabled/000-default.conf \
-    || port_warn "渲染 000-default.conf 失败，沿用镜像里已有的配置（Apache 可能起不来）"
-render_conf /etc/apache2/ports.conf.template /etc/apache2/ports.conf \
-    || port_warn "渲染 ports.conf 失败，沿用镜像里已有的配置（Apache 可能起不来）"
+render_conf /etc/nginx/nginx.conf.template /etc/nginx/nginx.conf \
+    || port_warn "渲染 nginx.conf 失败，沿用镜像里已有的配置（Nginx 可能起不来）"
 
 # ---------------------------------------------------------------- 运行期自签 HTTPS 证书（F21）
 # 镜像里**不再发货**证书：原来 `COPY ./ssl /etc/ssl` 把一对 Debian snakeoil 证书（含私钥、
 # 在 GitHub 上人人可见）拷进镜像，模板的 HTTPS vhost 直接引用 —— 每个使用者共用同一份公开私钥。
 # 现在改成首次启动时用 openssl 自签一份，落到下面的固定路径（模板已指向这里），之后复用。
 # 与上面的端口 / MPM 段同样的原则：幂等（已存在就跳过）+ 失败只警告 + 绝不让入口脚本（set -eu）挂掉。
-SSL_DIR=/etc/apache2/ssl
+SSL_DIR=/etc/nginx/ssl
 SSL_CRT=$SSL_DIR/lsky-selfsigned.crt
 SSL_KEY=$SSL_DIR/lsky-selfsigned.key
 
 ssl_warn() { echo "[lsky] 警告：$*" >&2; }
+
+if [ ! -s "$SSL_CRT" ] && [ ! -s "$SSL_KEY" ] \
+    && [ -s /etc/apache2/ssl/lsky-selfsigned.crt ] \
+    && [ -s /etc/apache2/ssl/lsky-selfsigned.key ]; then
+    mkdir -p "$SSL_DIR" 2>/dev/null || true
+    cp /etc/apache2/ssl/lsky-selfsigned.crt "$SSL_CRT" 2>/dev/null || true
+    cp /etc/apache2/ssl/lsky-selfsigned.key "$SSL_KEY" 2>/dev/null || true
+    chmod 600 "$SSL_KEY" 2>/dev/null || true
+fi
 
 # -s：文件存在且非空才算「已就绪」；空文件（上次生成中途死掉）会被当成不存在而重新生成。
 if [ -s "$SSL_CRT" ] && [ -s "$SSL_KEY" ]; then
@@ -97,7 +104,62 @@ else
     ssl_warn "openssl 自签证书失败，未生成证书；HTTPS vhost（端口 ${HTTPS_PORT}）会因此起不来，其它功能不受影响"
 fi
 
-# ---------------------------------------------------------------- Apache MPM（低配单用户默认值 + APACHE_* 逐项覆盖）
+# ---------------------------------------------------------------- PHP-FPM pool（低配单用户默认值 + PHP_FPM_* 逐项覆盖）
+fpm_num() { # $1=变量名 $2=值 $3=默认值 $4=上限
+    case "$2" in
+        ''|*[!0-9]*)
+            echo "[lsky] 警告：$1=\"$2\" 不是正整数，已退回默认值 $3" >&2
+            printf '%s' "$3"
+            return 0
+            ;;
+    esac
+    if [ "${#2}" -gt 7 ] || [ "$((10#$2))" -lt 1 ] || [ "$((10#$2))" -gt "$4" ]; then
+        echo "[lsky] 警告：$1=$2 超出 1-$4，已退回默认值 $3" >&2
+        printf '%s' "$3"
+        return 0
+    fi
+    printf '%s' "$((10#$2))"
+}
+
+FPM_MAX_CHILDREN=$(fpm_num PHP_FPM_MAX_CHILDREN "${PHP_FPM_MAX_CHILDREN-${APACHE_MAX_REQUEST_WORKERS-5}}" 5 1024)
+FPM_START_SERVERS=$(fpm_num PHP_FPM_START_SERVERS "${PHP_FPM_START_SERVERS-2}" 2 1024)
+FPM_MIN_SPARE=$(fpm_num PHP_FPM_MIN_SPARE_SERVERS "${PHP_FPM_MIN_SPARE_SERVERS-1}" 1 1024)
+FPM_MAX_SPARE=$(fpm_num PHP_FPM_MAX_SPARE_SERVERS "${PHP_FPM_MAX_SPARE_SERVERS-3}" 3 1024)
+FPM_MAX_REQUESTS=$(fpm_num PHP_FPM_MAX_REQUESTS "${PHP_FPM_MAX_REQUESTS-500}" 500 1000000)
+
+if [ "$FPM_MAX_SPARE" -gt "$FPM_MAX_CHILDREN" ]; then FPM_MAX_SPARE=$FPM_MAX_CHILDREN; fi
+if [ "$FPM_MIN_SPARE" -gt "$FPM_MAX_SPARE" ]; then FPM_MIN_SPARE=$FPM_MAX_SPARE; fi
+if [ "$FPM_START_SERVERS" -lt "$FPM_MIN_SPARE" ]; then FPM_START_SERVERS=$FPM_MIN_SPARE; fi
+if [ "$FPM_START_SERVERS" -gt "$FPM_MAX_SPARE" ]; then FPM_START_SERVERS=$FPM_MAX_SPARE; fi
+
+mkdir -p /run/php 2>/dev/null || true
+chown www-data:www-data /run/php 2>/dev/null || true
+chmod 0755 /run/php 2>/dev/null || true
+
+if [ -f /etc/php-fpm.d/lsky.conf.template ]; then
+    FPM_TMP=$(mktemp) || FPM_TMP=
+    if [ -n "$FPM_TMP" ] && \
+        PHP_FPM_MAX_CHILDREN="$FPM_MAX_CHILDREN" \
+        PHP_FPM_START_SERVERS="$FPM_START_SERVERS" \
+        PHP_FPM_MIN_SPARE_SERVERS="$FPM_MIN_SPARE" \
+        PHP_FPM_MAX_SPARE_SERVERS="$FPM_MAX_SPARE" \
+        PHP_FPM_MAX_REQUESTS="$FPM_MAX_REQUESTS" \
+        envsubst '${PHP_FPM_MAX_CHILDREN} ${PHP_FPM_START_SERVERS} ${PHP_FPM_MIN_SPARE_SERVERS} ${PHP_FPM_MAX_SPARE_SERVERS} ${PHP_FPM_MAX_REQUESTS}' \
+        < /etc/php-fpm.d/lsky.conf.template > "$FPM_TMP" 2>/dev/null && \
+        mv "$FPM_TMP" /usr/local/etc/php-fpm.d/zz-lsky.conf; then
+        echo "[lsky] PHP-FPM pool：max_children=$FPM_MAX_CHILDREN start=$FPM_START_SERVERS min_spare=$FPM_MIN_SPARE max_spare=$FPM_MAX_SPARE max_requests=$FPM_MAX_REQUESTS"
+    else
+        [ -n "$FPM_TMP" ] && rm -f "$FPM_TMP"
+        echo "[lsky] 警告：渲染 PHP-FPM pool 失败，沿用镜像内已有配置" >&2
+    fi
+fi
+
+if printf '%s\n' "$FPM_MAX_CHILDREN" > /tmp/lsky-mpm-workers 2>/dev/null; then
+    chmod 644 /tmp/lsky-mpm-workers 2>/dev/null || true
+fi
+
+# ---------------------------------------------------------------- legacy Apache MPM（仅显式开启时执行）
+if [ "${LSKY_LEGACY_APACHE_MPM:-0}" = "1" ]; then
 # 背景：Debian/php-apache 的出厂 MPM 是 prefork（StartServers 5 / MinSpareServers 5 /
 # MaxSpareServers 10 / MaxRequestWorkers 150 / MaxConnectionsPerChild 0），对低配单用户机太重。
 # apache2.conf 先 include mods-enabled（出厂 mpm_prefork.conf）、再 include conf-enabled，后者覆盖前者 ——
@@ -288,6 +350,7 @@ if printf '%s\n' "$MPM_MAX_REQUEST_WORKERS" > /tmp/lsky-mpm-workers 2>/dev/null;
     chmod 644 /tmp/lsky-mpm-workers 2>/dev/null || true
 else
     echo "[lsky] 警告：写不了 /tmp/lsky-mpm-workers，批量导出的并发上限将退回默认值" >&2
+fi
 fi
 
 # ---------------------------------------------------------------- PHP memory_limit（可运行时覆盖，默认 64M）

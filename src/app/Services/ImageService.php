@@ -18,6 +18,7 @@ use App\Enums\UserStatus;
 use App\Exceptions\UploadException;
 use App\Models\Group;
 use App\Models\Image;
+use App\Models\ImageObject;
 use App\Models\Strategy;
 use App\Models\User;
 use App\Support\OpenListAdapter;
@@ -139,14 +140,15 @@ class ImageService
         $pathname = $filename.".{$extension}";
 
         [$width, $height] = @getimagesize($file->getRealPath()) ?: [400, 400];
+        $fingerprint = $this->fingerprintFile($file->getRealPath());
 
         $image->fill([
-            'md5' => md5_file($file->getRealPath()),
-            'sha1' => sha1_file($file->getRealPath()),
+            'md5' => $fingerprint['md5'],
+            'sha1' => $fingerprint['sha1'],
             'path' => $configs->get(GroupConfigKey::PathNamingRule) ? dirname($pathname) : '',
             'name' => basename($pathname),
             'origin_name' => $file->getClientOriginalName(),
-            'size' => $file->getSize() / 1024,
+            'size' => $fingerprint['byte_size'] / 1024,
             'mimetype' => $file->getMimeType(),
             'extension' => strtolower($extension),
             'width' => $width,
@@ -156,27 +158,64 @@ class ImageService
         ]);
 
         $filesystem = new Filesystem($this->getAdapter($strategy));
-
-        // 检测该策略是否存在该图片，有则只创建记录不保存文件
-        /** @var Image $existing */
-        $existing = Image::query()->when($image->strategy_id, function (Builder $builder, $id) {
-            $builder->where('strategy_id', $id);
-        })->where('md5', $image->md5)->where('sha1', $image->sha1)->first();
-        if (is_null($existing)) {
-            $handle = fopen($file, 'rb');
-            try {
-                $filesystem->writeStream($pathname, $handle, ['md5' => $image->md5, 'sha1' => $image->sha1]);
-            } catch (FilesystemException $e) {
-                Utils::e($e, '保存图片时出现异常');
-                throw new UploadException($this->describeUploadFailure($e, $strategy->key));
-            } finally {
-                if (is_resource($handle)) {
-                    fclose($handle);
+        $objectService = app(ImageObjectService::class);
+        $sourceWritten = false;
+        try {
+            [$object, $created] = $objectService->claimWithSource(
+                $image,
+                $fingerprint,
+                $pathname,
+                function () use ($filesystem, $file, $pathname, $image, $strategy, &$sourceWritten) {
+                    $handle = fopen($file, 'rb');
+                    $sourceWritten = true;
+                    try {
+                        $filesystem->writeStream($pathname, $handle, ['md5' => $image->md5, 'sha1' => $image->sha1]);
+                    } catch (FilesystemException $e) {
+                        Utils::e($e, '保存图片时出现异常');
+                        throw new UploadException($this->describeUploadFailure($e, $strategy->key));
+                    } finally {
+                        if (is_resource($handle)) {
+                            fclose($handle);
+                        }
+                    }
+                }
+            );
+        } catch (UploadException $e) {
+            if ($sourceWritten) {
+                try {
+                    $filesystem->delete($pathname);
+                } catch (\Throwable $cleanupError) {
+                    Utils::e($cleanupError, '清理失败上传文件时出现异常');
                 }
             }
-        } else {
-            $image->fill($existing->only('path', 'name'));
+            throw $e;
+        } catch (\Throwable $e) {
+            if ($sourceWritten) {
+                try {
+                    $filesystem->delete($pathname);
+                } catch (\Throwable $cleanupError) {
+                    Utils::e($cleanupError, '清理失败上传文件时出现异常');
+                }
+            }
+            Utils::e($e, '登记图片内容对象时出现异常');
+            throw new UploadException('图片记录保存失败');
         }
+
+        if ($sourceWritten && $object->source_path !== $pathname) {
+            try {
+                $filesystem->delete($pathname);
+            } catch (\Throwable $e) {
+                Utils::e($e, '清理重复上传文件时出现异常');
+            }
+        }
+
+        $sourcePath = $object->source_path;
+        $image->object_id = $object->id;
+        $image->fill([
+            'path' => dirname($sourcePath) === '.' ? '' : dirname($sourcePath),
+            'name' => basename($sourcePath),
+        ]);
+        $image->setRelation('object', $object);
 
         // 增加当前用户的图片数量和相册图片数量
         $updateNum = function ($method) use ($user, $image) {
@@ -191,13 +230,21 @@ class ImageService
         };
 
         try {
-            // 图片记录保存失败，删除物理文件
             if (! $image->save()) {
-                if (is_null($existing)) $filesystem->delete($image->pathname);
                 throw new \Exception('图片记录保存失败');
             }
             $updateNum('increment');
+            try {
+                $objectService->releaseReservation($object);
+            } catch (\Throwable $releaseError) {
+                Utils::e($releaseError, '释放图片对象上传预留失败');
+            }
         } catch (\Throwable $e) {
+            try {
+                $objectService->deleteIfUnreferenced($object);
+            } catch (\Throwable $cleanupError) {
+                Utils::e($cleanupError, '清理未引用图片对象时出现异常');
+            }
             Utils::e($e, '保存图片记录时出现异常');
             throw new UploadException('图片记录保存失败');
         }
@@ -213,8 +260,7 @@ class ImageService
             )) {
                 // 标记 or 删除
                 if ($configs->get(GroupConfigKey::ScannedAction) === 'delete') {
-                    $image->delete();
-                    $updateNum('decrement');
+                    app(ImageDeletionService::class)->deleteImages([$image->id]);
                     throw new UploadException('图片涉嫌违规，禁止上传。');
                 } else {
                     $image->is_unhealthy = true;
@@ -224,6 +270,14 @@ class ImageService
         }
 
         $this->makeThumbnail($image, $file);
+
+        try {
+            app(ImageDelivery::class)->publish($image, $file->getRealPath());
+        } catch (\Throwable $e) {
+            // The published view is a cache. Upload correctness must not depend
+            // on it; the first read will rebuild it through the PHP fallback.
+            Utils::e($e, '发布图片直接交付视图失败');
+        }
 
         // 上传完成后删除临时文件
         unlink($file->getPathname());
@@ -367,6 +421,10 @@ class ImageService
 
         foreach ($array as $key => $item) {
             $value = $configs->get($item['key'], 0);
+            if (! $value) {
+                continue;
+            }
+
             $count = Image::query()->whereBetween('created_at', [
                 $carbon->parse("-1 {$key}"), $carbon,
             ])->when(! is_null($user), function (Builder $builder) use ($user) {
@@ -375,7 +433,7 @@ class ImageService
                 $builder->where('uploaded_ip', $request->ip())->whereNull('user_id');
             })->count();
 
-            if ($value && $count >= $value) {
+            if ($count >= $value) {
                 throw new UploadException("每{$item['str']}内你最多可以上传 {$value} 张图片");
             }
         }
@@ -492,7 +550,10 @@ class ImageService
      */
     public function makeThumbnail(Image $image, mixed $data, int $max = 400, bool $force = false): void
     {
-        $pathname = public_path($image->getThumbnailPathname());
+        /** @var ImageObject|null $object */
+        $object = $image->relationLoaded('object') ? $image->object : $image->object()->first();
+        $relativePath = $image->getThumbnailPathname();
+        $pathname = public_path($relativePath);
 
         if (! file_exists($pathname) || $force) {
             try {
@@ -517,10 +578,57 @@ class ImageService
 
                 $img->fit($width, $height, fn($constraint) => $constraint->upsize())->encode('png', 60)->save($pathname);
                 $img->destroy();
+
+                if ($object !== null) {
+                    app(ImageObjectService::class)->setThumbnail($object, $relativePath, true);
+                }
             } catch (\Throwable $e) {
+                if ($object !== null && ! is_file($pathname)) {
+                    app(ImageObjectService::class)->setThumbnail($object, null, false);
+                }
                 Utils::e($e, '生成缩略图时出现异常');
             }
+        } elseif ($object !== null && ! $object->thumbnail_available) {
+            app(ImageObjectService::class)->setThumbnail($object, $relativePath, true);
         }
+    }
+
+    private function fingerprintFile(string $path): array
+    {
+        $source = @fopen($path, 'rb');
+        if (! is_resource($source)) {
+            throw new UploadException('无法读取上传文件');
+        }
+
+        $md5 = hash_init('md5');
+        $sha1 = hash_init('sha1');
+        $sha256 = hash_init('sha256');
+        $size = 0;
+
+        try {
+            while (! feof($source)) {
+                $chunk = fread($source, 65536);
+                if ($chunk === false) {
+                    throw new UploadException('读取上传文件失败');
+                }
+                if ($chunk === '') {
+                    continue;
+                }
+                hash_update($md5, $chunk);
+                hash_update($sha1, $chunk);
+                hash_update($sha256, $chunk);
+                $size += strlen($chunk);
+            }
+        } finally {
+            fclose($source);
+        }
+
+        return [
+            'md5' => hash_final($md5),
+            'sha1' => hash_final($sha1),
+            'sha256' => hash_final($sha256),
+            'byte_size' => $size,
+        ];
     }
 
     protected function replacePathname(string $pathname, UploadedFile $file): string

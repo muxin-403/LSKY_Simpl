@@ -38,7 +38,7 @@ class MakeThumbnails extends Command
         $service = new ImageService();
 
         /** @var Image $image */
-        foreach (Image::query()->whereNotNull('strategy_id')->cursor() as $image) {
+        foreach (Image::query()->with('object')->whereNotNull('strategy_id')->cursor() as $image) {
             try {
                 $service->makeThumbnail(
                     image: $image,

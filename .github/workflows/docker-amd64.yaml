@@ -5,7 +5,7 @@ name: Build linux/amd64 image
 #   2) `docker save` 出的 tar.gz —— 下载后 `gunzip -c ... | docker load` 离线导入，
 #      适合没有外网 / 访问不了 ghcr 的服务器与 NAS。
 #
-# 关于平台：本仓库的 Dockerfile 基于 php:8.3-apache 且要装 imagick/redis/pdo_* 等扩展，
+# 关于平台：本仓库的 Dockerfile 基于 php:8.3-fpm + Nginx，且要装 imagick/redis/pdo_* 等扩展，
 # 固定构建 linux/amd64（部署机是 x86_64）。需要 arm64 时把 PLATFORMS 改成多平台，
 # 并去掉「load + 导出 tar.gz」这两步（多平台镜像无法 --load 进本地 docker）。
 #

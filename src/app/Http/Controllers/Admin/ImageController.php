@@ -17,7 +17,7 @@ class ImageController extends Controller
     public function index(Request $request): View
     {
         $keywords = $request->query('keywords');
-        $images = Image::query()->with(['user' => function (BelongsTo $belongsTo) {
+        $images = Image::query()->with(['object', 'user' => function (BelongsTo $belongsTo) {
             $belongsTo->withSum('images', 'size');
         }, 'album', 'group', 'strategy'])->when($keywords, function (Builder $builder, $keywords) {
             $words = [];

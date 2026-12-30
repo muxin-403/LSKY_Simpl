@@ -31,6 +31,8 @@ mix.copy('resources/js/webp-worker.js', 'public/js/webp');
 mix.copy('node_modules/@jsquash/webp/meta.js', 'public/js/webp');
 mix.copy('node_modules/@jsquash/webp/codec/enc/webp_enc.js', 'public/js/webp');
 mix.copy('node_modules/@jsquash/webp/codec/enc/webp_enc.wasm', 'public/js/webp');
+mix.copy('node_modules/@jsquash/webp/codec/enc/webp_enc_simd.js', 'public/js/webp');
+mix.copy('node_modules/@jsquash/webp/codec/enc/webp_enc_simd.wasm', 'public/js/webp');
 mix.copy('node_modules/@jsquash/webp/LICENSE', 'public/js/webp/LICENSE.txt');
 mix.copy('node_modules/@jsquash/webp/codec/LICENSE.codec.md', 'public/js/webp');
 
