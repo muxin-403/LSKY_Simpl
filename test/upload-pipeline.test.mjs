@@ -130,6 +130,9 @@ function boot({ pastedAction = 1, concurrency = 3 } = {}) {
     await flush();
     assert.equal(items[0].submitCount, 1);
     assert.equal(items[1].submitCount, 0);
+    const sending = { ...items[0], jqXHR: { status: 0 } };
+    assert.notEqual(app.fileuploadOptions.send(null, sending), false, 'send 回调收到配置副本时也必须允许上传');
+    assert.equal(items[0].phase, 'uploading');
 
     app.optimizations[1].resolve(app.optimizations[1].file);
     await flush();
@@ -140,9 +143,9 @@ function boot({ pastedAction = 1, concurrency = 3 } = {}) {
     assert.equal(app.optimizations.length, 4, '重复点击不应重复压缩');
     assert.equal(items[0].submitCount, 1, '重复点击不应重复提交上传中的文件');
 
-    items[0].errorThrown = 'error';
-    items[0].jqXHR = { status: 500 };
-    app.fileuploadOptions.fail(null, items[0]);
+    const failed = { ...items[0], errorThrown: 'error', jqXHR: { status: 500 } };
+    app.fileuploadOptions.fail(null, failed);
+    assert.equal(items[0].phase, 'error');
     app.$('#upload-all').trigger('click');
     assert.equal(app.optimizations.length, 4, '上传重试不应重新压缩');
     assert.equal(items[0].submitCount, 2);

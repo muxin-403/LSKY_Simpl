@@ -333,8 +333,8 @@
 
             },
             send: (e, data) => {
-                if (queue[data.guid] !== data) return false;
-                data.phase = 'uploading';
+                if (!queue[data.guid]) return false;
+                queue[data.guid].phase = 'uploading';
                 data.$preview.find('[data-operate="upload"]').hide();
             },
             progress: (e, data) => {
@@ -346,10 +346,10 @@
                 $uploadProgress.css('width', rate);
             },
             done: (e, data) => {
-                if (queue[data.guid] !== data) return;
+                if (!queue[data.guid]) return;
                 let response = data.result;
                 if (response.status) {
-                    data.phase = 'success';
+                    queue[data.guid].phase = 'success';
                     hostedImageCount += 1;
                     $('#hosted-image-count').text(hostedImageCount.toLocaleString('zh-CN'));
                     // 如果开启了自动清除缩略图功能
@@ -382,7 +382,7 @@
                     $links.show();
                     utils.setCapacityProgress(response.data.size);
                 } else {
-                    data.phase = 'error';
+                    queue[data.guid].phase = 'error';
                     setStatus(data, UPLOAD_ERROR, "上传失败, " + response.message);
                     // 重新显示上传按钮
                     data.$preview.find('[data-operate="upload"]').show();
@@ -390,8 +390,8 @@
             },
             fail: (e, data) => {
                 if (data.errorThrown !== 'abort') {
-                    if (queue[data.guid] !== data) return;
-                    data.phase = 'error';
+                    if (!queue[data.guid]) return;
+                    queue[data.guid].phase = 'error';
                     // 重新显示上传按钮
                     data.$preview.find('[data-operate="upload"]').show();
                     if (data.jqXHR.status === 419) {
