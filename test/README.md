@@ -57,6 +57,7 @@ node repro-clickthrough.mjs /path/to/context-js.js     # 最小复现：滚动�
 | `menu-guard.test.mjs` | 「菜单开着时点菜单外只关菜单、不触发别的」的两个守卫（仅图片页）：盾牌与 touch 时间窗已撤除、click 守卫是捕获阶段且面板内放行、关菜单走 Alpine 状态、一段 touch 事件都不碰、两族菜单同时开着的行为 |
 | `ui-tweaks.test.mjs` | 一批 UI / 文案契约：单位大小写、顶栏收拢、外观切换共用下拉、用量条 8px、**各策略占用百分比已下线（图例与气泡都不留，只保留仪表盘右上角的总占比）与「存储用量」用词** |
 | `sidebar.test.mjs` | 侧栏折叠三契约（首屏贴类、切换写 localStorage、<640px 只开关抽屉） |
+| `thumbnail-pipeline.test.mjs` | libvips 缩略图、Imagick 回退、WebP 路径、Nginx 缓存、懒加载和回填命令契约 |
 
 只跑某一个：`node <文件名>`。
 

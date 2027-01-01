@@ -46,7 +46,19 @@ function codedError(code, message) {
     return error;
 }
 
-async function decodeFile(file, maxPixels) {
+function fitDimensions(width, height, maxEdge) {
+    if (!maxEdge || (width <= maxEdge && height <= maxEdge)) {
+        return { width, height, resized: false };
+    }
+    const scale = Math.min(maxEdge / width, maxEdge / height);
+    return {
+        width: Math.max(1, Math.round(width * scale)),
+        height: Math.max(1, Math.round(height * scale)),
+        resized: true,
+    };
+}
+
+async function decodeFile(file, maxPixels, maxEdge) {
     if (!canDecode) throw codedError('decode-unavailable', '当前浏览器不支持 Worker 解码');
     let bitmap;
     try {
@@ -60,12 +72,20 @@ async function decodeFile(file, maxPixels) {
         throw codedError('too-large', '图片超过像素上限');
     }
     try {
-        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const target = fitDimensions(bitmap.width, bitmap.height, maxEdge);
+        const canvas = new OffscreenCanvas(target.width, target.height);
         const context = canvas.getContext('2d', { willReadFrequently: true });
         if (!context) throw codedError('decode-failed', '图片解码失败');
-        context.drawImage(bitmap, 0, 0);
+        context.imageSmoothingEnabled = true;
+        context.imageSmoothingQuality = 'high';
+        context.drawImage(bitmap, 0, 0, target.width, target.height);
         bitmap.close();
-        return context.getImageData(0, 0, canvas.width, canvas.height);
+        return {
+            data: context.getImageData(0, 0, canvas.width, canvas.height).data,
+            width: canvas.width,
+            height: canvas.height,
+            resized: target.resized,
+        };
     } catch (error) {
         bitmap.close();
         throw error;
@@ -78,12 +98,13 @@ self.addEventListener('message', async (event) => {
     try {
         let image;
         if (data.mode === 'file') {
-            image = await decodeFile(data.file, data.maxPixels);
+            image = await decodeFile(data.file, data.maxPixels, data.maxEdge);
         } else {
             image = {
                 width: data.width,
                 height: data.height,
                 data: new Uint8ClampedArray(data.pixels),
+                resized: false,
             };
         }
         const encoderState = await encoder();
@@ -104,6 +125,9 @@ self.addEventListener('message', async (event) => {
             ok: true,
             buffer: result.buffer,
             heapBytes,
+            width: image.width,
+            height: image.height,
+            resized: image.resized === true,
             encoderKind: encoderState.kind,
             simdAvailable: encoderState.simdAvailable,
         }, [result.buffer]);

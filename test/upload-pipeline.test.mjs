@@ -31,6 +31,8 @@ function boot({ pastedAction = 1, concurrency = 3 } = {}) {
         <input id="picker" type="file">
         <button id="choose-files"></button>
         <button id="upload-all" class="hidden"></button>
+        <input id="keep-original-resolution" type="checkbox">
+        <span id="upload-resize-hint"></span>
         <section id="upload-queue" class="hidden">
             <button id="clear"></button>
             <div id="upload-preview"></div>
@@ -73,8 +75,8 @@ function boot({ pastedAction = 1, concurrency = 3 } = {}) {
         error: (message) => notifications.push(message),
     };
     window.Alpine = { store: () => ({ open() {} }) };
-    window.optimizeUpload = (file, { signal }) => new Promise((resolve) => {
-        optimizations.push({ file, signal, resolve });
+    window.optimizeUpload = (file, { signal, maxEdge }) => new Promise((resolve) => {
+        optimizations.push({ file, signal, maxEdge, resolve });
     });
 
     window.eval(`
@@ -119,11 +121,8 @@ function boot({ pastedAction = 1, concurrency = 3 } = {}) {
     const app = boot();
     const items = ['one.jpg', 'two.jpg', 'three.jpg', 'four.jpg'].map((name) => app.addFile(name));
     assert.equal(app.fileuploadOptions.limitConcurrentUploads, 3);
-    assert.equal(app.optimizations.length, 0, '选入文件时不应提前压缩');
-    assert(items.every((item) => item.submitCount === 0));
-
-    app.$('#upload-all').trigger('click');
-    assert.equal(app.optimizations.length, 4);
+    assert.equal(app.optimizations.length, 4, '选入文件后应立即开始压缩');
+    assert(app.optimizations.every((item) => item.maxEdge === 2560));
     assert(items.every((item) => item.submitCount === 0));
 
     app.optimizations[0].resolve(app.optimizations[0].file);
@@ -140,12 +139,13 @@ function boot({ pastedAction = 1, concurrency = 3 } = {}) {
     assert.equal(items[1].submitCount, 1);
 
     app.$('#upload-all').trigger('click');
-    assert.equal(app.optimizations.length, 4, '重复点击不应重复压缩');
+    assert.equal(app.optimizations.length, 4, '重试入口不应重复压缩');
     assert.equal(items[0].submitCount, 1, '重复点击不应重复提交上传中的文件');
 
     const failed = { ...items[0], errorThrown: 'error', jqXHR: { status: 500 } };
     app.fileuploadOptions.fail(null, failed);
     assert.equal(items[0].phase, 'error');
+    assert(!app.$('#upload-all').hasClass('hidden'), '有失败项时应显示重试全部');
     app.$('#upload-all').trigger('click');
     assert.equal(app.optimizations.length, 4, '上传重试不应重新压缩');
     assert.equal(items[0].submitCount, 2);
@@ -171,15 +171,25 @@ function boot({ pastedAction = 1, concurrency = 3 } = {}) {
 }
 
 {
-    const app = boot();
-    const single = app.addFile('single.jpg');
-    const waiting = app.addFile('waiting.jpg');
-    single.$preview.find('[data-operate="upload"]').trigger('click');
-    assert.equal(app.optimizations.length, 1, '单张上传只应压缩当前文件');
+    const app = boot({ pastedAction: 1 });
+    const waiting = app.addFile('paste-waiting.jpg', 'paste');
+    assert.equal(app.optimizations.length, 0, '粘贴等待设置不应自动压缩');
+    assert(!app.$('#upload-all').hasClass('hidden'), '等待项应提供上传全部入口');
+    app.$('#upload-all').trigger('click');
+    assert.equal(app.optimizations.length, 1);
     app.optimizations[0].resolve(app.optimizations[0].file);
     await flush();
-    assert.equal(single.submitCount, 1);
-    assert.equal(waiting.submitCount, 0);
+    assert.equal(waiting.submitCount, 1);
 }
 
-console.log('Upload pipeline: deferred compression, independent progress, retries and cancellation passed');
+{
+    const app = boot();
+    const keepOriginal = app.window.document.getElementById('keep-original-resolution');
+    keepOriginal.checked = true;
+    keepOriginal.dispatchEvent(new app.window.Event('change'));
+    app.addFile('keep-original.jpg');
+    assert.equal(app.optimizations[0].maxEdge, null, '保留原分辨率时应关闭最长边限制');
+    assert.equal(app.window.localStorage.getItem('lsky_keep_original_resolution'), '1');
+}
+
+console.log('Upload pipeline: automatic compression/upload, paste waiting, retries and cancellation passed');

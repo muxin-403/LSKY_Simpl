@@ -90,9 +90,14 @@ class ImageDeletionService
                 continue;
             }
 
-            $thumbnail = $image->object?->thumbnail_path
-                ?: trim((string) config('app.thumbnail_path'), '/').'/'.$image->md5.'.png';
-            @unlink(public_path($thumbnail));
+            $thumbnails = array_unique(array_filter([
+                $image->object?->thumbnail_path,
+                $image->thumbnailVariantPath(),
+                trim((string) config('app.thumbnail_path'), '/').'/'.$image->md5.'.png',
+            ]));
+            foreach ($thumbnails as $thumbnail) {
+                @unlink(public_path($thumbnail));
+            }
             ImageObject::query()
                 ->where('md5', $image->md5)
                 ->update(['thumbnail_available' => false]);
@@ -131,6 +136,7 @@ class ImageDeletionService
             try {
                 $image->filesystem()->delete($image->pathname);
                 @unlink(public_path($image->getThumbnailPathname()));
+                @unlink(public_path(trim((string) config('app.thumbnail_path'), '/').'/'.$image->md5.'.png'));
                 Cache::forget($image->contentCacheKey());
                 Cache::forget('image_'.$image->key);
             } catch (\Throwable $e) {

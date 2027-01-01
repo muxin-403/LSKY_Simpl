@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ImagePermission;
 use App\Services\ImageService;
+use App\Services\ThumbnailService;
 use App\Utils;
 use Illuminate\Support\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -300,11 +301,14 @@ class Image extends Model
                 : ($this->object_id ? $this->object()->first() : null);
 
             if ($object !== null) {
-                if (! $object->thumbnail_available || ! $object->thumbnail_path) {
-                    return $this->url;
+                if ($object->thumbnail_available && $object->thumbnail_path) {
+                    return asset($object->thumbnail_path);
                 }
+            }
 
-                return asset($object->thumbnail_path);
+            $variant = $this->thumbnailVariantPath();
+            if (is_file(public_path($variant))) {
+                return asset($variant);
             }
 
             $pathname = trim(config('app.thumbnail_path'), '/')."/{$this->md5}.png";
@@ -375,15 +379,12 @@ class Image extends Model
 
     public function getThumbnailPathname(): string
     {
-        /** @var ImageObject|null $object */
-        $object = $this->relationLoaded('object')
-            ? $this->object
-            : ($this->object_id ? $this->object()->first() : null);
-        if ($object !== null && $object->thumbnail_path) {
-            return trim($object->thumbnail_path, '/');
-        }
+        return $this->thumbnailVariantPath();
+    }
 
-        return trim(config('app.thumbnail_path'), '/')."/{$this->md5}.png";
+    public function thumbnailVariantPath(): string
+    {
+        return app(ThumbnailService::class)->relativePath($this->md5);
     }
 
     private function generateKey($length = 6): string

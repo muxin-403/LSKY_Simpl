@@ -23,7 +23,7 @@
                             <span class="bg-surface rounded-md text-sm px-1 py-0">Gif</span>
                         @endif
                     </div>
-                    <img class="w-full h-36 object-cover transition-all group-hover:brightness-50" src="{{ $image->thumb_url }}">
+                    <img class="w-full h-36 object-cover transition-all group-hover:brightness-50" src="{{ $image->thumb_url }}" loading="lazy" decoding="async">
 
                     <div class="absolute top-2 right-2 space-x-1 hidden group-hover:flex">
                         <i data-id="{{ $image->id }}" class="delete fas fa-trash text-danger w-4 h-4"></i>

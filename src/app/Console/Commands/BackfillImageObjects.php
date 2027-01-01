@@ -72,10 +72,16 @@ class BackfillImageObjects extends Command
                         $image->save();
                         $image->setRelation('object', $object);
 
-                        $legacyThumbnail = trim((string) config('app.thumbnail_path'), '/').'/'.$object->md5.'.png';
-                        if (! $object->thumbnail_available && is_file(public_path($legacyThumbnail))) {
-                            $objects->setThumbnail($object, $legacyThumbnail, true);
+                        $thumbnail = $image->thumbnailVariantPath();
+                        if (! is_file(public_path($thumbnail))) {
+                            $thumbnail = trim((string) config('app.thumbnail_path'), '/').'/'.$object->md5.'.png';
+                        }
+                        if (! $object->thumbnail_available && is_file(public_path($thumbnail))) {
+                            $objects->setThumbnail($object, $thumbnail, true);
                             $image->setRelation('object', $object->fresh());
+                            if ($thumbnail === $image->thumbnailVariantPath()) {
+                                @unlink(public_path(trim((string) config('app.thumbnail_path'), '/').'/'.$object->md5.'.png'));
+                            }
                         }
 
                         if ($canPublish) {

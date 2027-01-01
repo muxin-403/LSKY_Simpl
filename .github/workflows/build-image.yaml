@@ -414,6 +414,8 @@ jobs:
             php-fpm -v | head -1
             echo "== imagick =="
             php -r "print_r(Imagick::getVersion());" 2>/dev/null | tr -d "\n" | head -c 300; echo
+            echo "== libvips =="
+            vipsthumbnail --version
             echo "== 长按阈值 =="
             grep -n "LONG_PRESS_DELAY = " /var/www/lsky/public/js/context-js/context-js.js
             echo "== 菜单交互补丁（标记行）=="

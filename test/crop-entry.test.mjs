@@ -167,7 +167,9 @@ console.log('\n[2] 三处入口都在，且都指向同一个 cropEditor');
 console.log('\n[3] 拍板的规则被钉住');
 {
     check('只允许 jpg/jpeg/png', /const SUPPORTED = \['jpg', 'jpeg', 'png'\]/.test(code));
-    check('裁剪复用上传页的编码器和体积判断', code.includes('window.optimizeUpload(file, { canvas })'));
+    check('裁剪复用上传页的编码器和最长边策略',
+        code.includes('window.optimizeUpload(file, {') &&
+        code.includes('maxEdge: keepOriginal ? null : 2560'));
     check('WebP 编码失败回退原格式导出', code.includes('.catch(() => file)') && /canvas\.toBlob\(done, mime/.test(code));
     check('导出不设长边上限（getCroppedCanvas 里没有 maxWidth/maxHeight）',
         /getCroppedCanvas\(\{ imageSmoothingQuality: 'high' \}\)/.test(code) && !/getCroppedCanvas\([^)]*max(Width|Height)/.test(code));

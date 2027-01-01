@@ -90,9 +90,38 @@ class ImageObjectService
 
     public function setThumbnail(ImageObject $object, ?string $path, bool $available): void
     {
+        $previousPath = $object->thumbnail_path;
         $object->thumbnail_path = $available ? $path : $object->thumbnail_path;
         $object->thumbnail_available = $available;
         $object->save();
+
+        if ($available && $previousPath && $path && $previousPath !== $path) {
+            $this->deleteThumbnailIfUnreferenced($object, $previousPath);
+        }
+    }
+
+    public function deleteThumbnailIfUnreferenced(ImageObject $object, string $path): void
+    {
+        $path = trim($path, '/');
+        if ($path === '' || ! str_starts_with($path, 'thumbnails/')) {
+            return;
+        }
+
+        $shared = ImageObject::query()
+            ->where('id', '<>', $object->id)
+            ->where('thumbnail_path', $path)
+            ->exists();
+        $legacyImage = Image::query()
+            ->where('md5', $object->md5)
+            ->whereNull('object_id')
+            ->exists();
+        $sharedContent = ImageObject::query()
+            ->where('md5', $object->md5)
+            ->where('id', '<>', $object->id)
+            ->exists();
+        if (! $shared && ! $sharedContent && ! $legacyImage) {
+            @unlink(public_path($path));
+        }
     }
 
     /**
@@ -138,12 +167,8 @@ class ImageObjectService
 
                 app(ImageDelivery::class)->removeObject($object);
 
-                $thumbnailShared = ImageObject::query()
-                    ->where('md5', $object->md5)
-                    ->where('id', '<>', $object->id)
-                    ->exists();
-                if (! $thumbnailShared && $object->thumbnail_path) {
-                    @unlink(public_path($object->thumbnail_path));
+                if ($object->thumbnail_path) {
+                    $this->deleteThumbnailIfUnreferenced($object, $object->thumbnail_path);
                 }
 
                 $object->delete();

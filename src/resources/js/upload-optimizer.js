@@ -12,6 +12,10 @@
         : (Number.isInteger(configuredConcurrency) && configuredConcurrency > 0
             ? configuredConcurrency
             : (mobile ? 2 : 3));
+    const configuredMaxEdge = Number(script.dataset.maxEdge);
+    const defaultMaxEdge = Number.isInteger(configuredMaxEdge) && configuredMaxEdge > 0
+        ? configuredMaxEdge
+        : 2560;
     const maxPixels = mobile ? 16 * 1024 * 1024 : 24 * 1024 * 1024;
     const heapRecycleBytes = 96 * 1024 * 1024;
     const pending = [];
@@ -40,7 +44,34 @@
         return false;
     }
 
-    function decode(file) {
+    function fitDimensions(width, height, maxEdge) {
+        if (!maxEdge || (width <= maxEdge && height <= maxEdge)) {
+            return { width, height, resized: false };
+        }
+        const scale = Math.min(maxEdge / width, maxEdge / height);
+        return {
+            width: Math.max(1, Math.round(width * scale)),
+            height: Math.max(1, Math.round(height * scale)),
+            resized: true,
+        };
+    }
+
+    function resizeCanvas(source, maxEdge) {
+        const target = fitDimensions(source.width, source.height, maxEdge);
+        if (!target.resized) return { canvas: source, ...target };
+
+        const canvas = document.createElement('canvas');
+        canvas.width = target.width;
+        canvas.height = target.height;
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        if (!context) return null;
+        context.imageSmoothingEnabled = true;
+        context.imageSmoothingQuality = 'high';
+        context.drawImage(source, 0, 0, target.width, target.height);
+        return { canvas, ...target };
+    }
+
+    function decode(file, maxEdge) {
         if (typeof window.loadImage === 'function') {
             return new Promise((resolve, reject) => {
                 window.loadImage(file, (image) => {
@@ -48,27 +79,48 @@
                         reject(new Error('图片解码失败'));
                         return;
                     }
-                    resolve(image);
-                }, { meta: true, orientation: true, canvas: true });
+                    const sourceWidth = image.originalWidth || image.width;
+                    const sourceHeight = image.originalHeight || image.height;
+                    resolve({
+                        canvas: image,
+                        width: image.width,
+                        height: image.height,
+                        resized: Boolean(maxEdge && (sourceWidth > maxEdge || sourceHeight > maxEdge)),
+                    });
+                }, {
+                    maxWidth: maxEdge || undefined,
+                    maxHeight: maxEdge || undefined,
+                    meta: true,
+                    orientation: true,
+                    canvas: true,
+                });
             });
         }
 
         if (typeof window.createImageBitmap === 'function') {
             return window.createImageBitmap(file, { imageOrientation: 'from-image' }).then((bitmap) => {
+                const target = fitDimensions(bitmap.width, bitmap.height, maxEdge);
                 const canvas = document.createElement('canvas');
-                canvas.width = bitmap.width;
-                canvas.height = bitmap.height;
-                canvas.getContext('2d').drawImage(bitmap, 0, 0);
+                canvas.width = target.width;
+                canvas.height = target.height;
+                const context = canvas.getContext('2d', { willReadFrequently: true });
+                if (!context) {
+                    bitmap.close();
+                    throw new Error('图片解码失败');
+                }
+                context.imageSmoothingEnabled = true;
+                context.imageSmoothingQuality = 'high';
+                context.drawImage(bitmap, 0, 0, target.width, target.height);
                 bitmap.close();
-                return canvas;
+                return { canvas, ...target };
             });
         }
 
         return Promise.reject(new Error('图片解码失败'));
     }
 
-    function resultFile(file, buffer) {
-        if (!buffer?.byteLength || buffer.byteLength > file.size * 0.95) {
+    function resultFile(file, buffer, resized) {
+        if (!buffer?.byteLength || (!resized && buffer.byteLength > file.size * 0.95)) {
             return file;
         }
         const name = file.name.replace(/\.[^.]+$/, '.webp');
@@ -184,7 +236,7 @@
         return slot;
     }
 
-    async function encodePixels(slot, file, image, signal) {
+    async function encodePixels(slot, file, image, signal, resized) {
         const pixels = image.data;
         const response = await slot.run({
             type: 'job',
@@ -195,7 +247,7 @@
             height: image.height,
         }, [pixels.buffer], signal);
         if (!response.ok) throw new Error(response.message || 'WebP 编码失败');
-        return resultFile(file, response.buffer);
+        return resultFile(file, response.buffer, resized);
     }
 
     async function runTask(task, slot) {
@@ -204,13 +256,20 @@
 
         const capabilities = await slot.ready();
         if (task.canvas) {
-            const canvas = task.canvas;
-            if (!canvas.width || !canvas.height || canvas.width * canvas.height > maxPixels) {
+            if (!task.canvas.width || !task.canvas.height) {
                 return file;
             }
-            const context = canvas.getContext('2d', { willReadFrequently: true });
+            const resized = resizeCanvas(task.canvas, task.maxEdge);
+            if (!resized) return file;
+            const context = resized.canvas.getContext('2d', { willReadFrequently: true });
             if (!context) return file;
-            return encodePixels(slot, file, context.getImageData(0, 0, canvas.width, canvas.height), task.signal);
+            return encodePixels(
+                slot,
+                file,
+                context.getImageData(0, 0, resized.width, resized.height),
+                task.signal,
+                resized.resized,
+            );
         }
 
         if (capabilities.decodeInWorker) {
@@ -220,21 +279,29 @@
                 mode: 'file',
                 file,
                 maxPixels,
+                maxEdge: task.maxEdge,
             }, [], task.signal);
-            if (response.ok) return resultFile(file, response.buffer);
+            if (response.ok) return resultFile(file, response.buffer, response.resized === true);
             if (response.code === 'too-large') return file;
             if (response.code !== 'decode-unavailable' && response.code !== 'decode-failed') {
                 throw new Error(response.message || 'WebP 编码失败');
             }
         }
 
-        const source = await decode(file);
-        if (task.signal?.aborted || !source.width || !source.height || source.width * source.height > maxPixels) {
+        const source = await decode(file, task.maxEdge);
+        if (task.signal?.aborted || !source.width || !source.height ||
+            source.width * source.height > maxPixels) {
             return file;
         }
-        const context = source.getContext('2d', { willReadFrequently: true });
+        const context = source.canvas.getContext('2d', { willReadFrequently: true });
         if (!context) return file;
-        return encodePixels(slot, file, context.getImageData(0, 0, source.width, source.height), task.signal);
+        return encodePixels(
+            slot,
+            file,
+            context.getImageData(0, 0, source.width, source.height),
+            task.signal,
+            source.resized,
+        );
     }
 
     function finishTask(slot, task, result) {
@@ -305,18 +372,23 @@
         pump();
     }
 
-    window.optimizeUpload = function (file, { signal, canvas } = {}) {
+    window.optimizeUpload = function (file, { signal, canvas, maxEdge = defaultMaxEdge } = {}) {
         const extension = file.name.split('.').pop().toLowerCase();
-        if (signal?.aborted || file.size <= 500 * 1024 || !window.Worker || !window.WebAssembly ||
+        if (signal?.aborted || !window.Worker || !window.WebAssembly ||
             !allowed.includes('webp') || !allowed.includes(extension) ||
             !['jpg', 'jpeg', 'png', 'bmp', 'webp'].includes(extension)) {
             return Promise.resolve(file);
         }
 
+        const normalizedMaxEdge = maxEdge === null ? null : (
+            Number.isInteger(Number(maxEdge)) && Number(maxEdge) > 0 ? Number(maxEdge) : defaultMaxEdge
+        );
+
         return new Promise((resolve) => {
             const task = {
                 file,
                 canvas,
+                maxEdge: normalizedMaxEdge,
                 signal,
                 resolve,
                 done: false,

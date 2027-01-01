@@ -92,6 +92,7 @@ function harness({
     assert.equal(out.lastModified, 123);
     assert.equal(h.workers.length, 1);
     assert.deepEqual(h.workers[0].messages.map((message) => message.mode), ['file', 'file']);
+    assert.deepEqual(h.workers[0].messages.map((message) => message.maxEdge), [2560, 2560]);
     assert(!h.workers[0].terminated);
 }
 
@@ -188,15 +189,29 @@ for (const [mobile, expectedWorkers] of [[false, 3], [true, 2]]) {
 
 {
     const h = harness();
-    for (const size of [100 * 1024, 500 * 1024]) {
-        const small = h.file('small.png', size);
-        assert.equal(await h.window.optimizeUpload(small), small);
-    }
+    const small = h.file('small.png', 100 * 1024);
+    assert.equal((await h.window.optimizeUpload(small)).name, 'small.webp');
     const bytes = new Uint8Array(600 * 1024).fill(1);
     bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 8, 0x61, 0x63, 0x54, 0x4c], 0);
     const paddedApng = new h.window.File([bytes], 'anim.png');
     assert.equal(await h.window.optimizeUpload(paddedApng), paddedApng);
-    assert.equal(h.workers.length, 0);
+    assert.equal(h.workers.length, 1);
+}
+
+{
+    const h = harness();
+    const out = await h.window.optimizeUpload(h.file('original.png'), { maxEdge: null });
+    assert.equal(out.name, 'original.webp');
+    assert.equal(h.workers[0].messages[0].maxEdge, null);
+}
+
+{
+    const h = harness({ auto: false, resultBytes: 700 * 1024 });
+    const original = h.file('resized.jpg', 100 * 1024);
+    const promise = h.window.optimizeUpload(original);
+    await flush();
+    h.workers[0].respond(h.workers[0].messages[0], { resized: true });
+    assert.equal((await promise).type, 'image/webp', '真正缩过尺寸的图片即使字节更大也应采用');
 }
 
 {
@@ -308,21 +323,31 @@ assert.equal(source, sourceMirror);
 assert.equal(workerSource, workerMirror);
 assert(workerSource.includes("'webp_enc_simd'"));
 assert(workerSource.includes("'webp_enc'"));
+assert(workerSource.includes('fitDimensions'));
+assert(workerSource.includes('imageSmoothingQuality = \'high\''));
 assert(workerSource.includes('quality: 85'));
 assert(workerSource.includes('lossless: 0'));
 assert(workerSource.includes('alpha_quality: 100'));
 assert(!workerSource.includes('data.lossless'));
 assert.match(webpack, /webp_enc_simd\.wasm/);
 assert.match(uploadView, /data-concurrency="\{\{ \$concurrent \}\}"/);
+assert.match(uploadView, /data-max-edge="2560"/);
+assert.match(uploadView, /lsky_keep_original_resolution/);
+assert.match(uploadView, /assetVersion\('js\/upload-optimizer\.js'\)/);
+assert.match(uploadView, /assetVersion\('js\/webp\/webp-worker\.js'\)/);
 const requestStart = uploadView.indexOf('const requestUpload = (data) =>');
 const requestEnd = uploadView.indexOf('const removeUpload = (data) =>', requestStart);
 const requestBlock = uploadView.slice(requestStart, requestEnd);
 assert(requestBlock.includes('window.optimizeUpload(original'));
+assert(requestBlock.includes('maxEdge: keepOriginalInput.checked ? null : uploadMaxEdge'));
+assert(requestBlock.includes('data.showPreview(optimizedFile)'));
 assert(requestBlock.includes('queueUpload(data)'));
 const addStart = uploadView.indexOf('add: (e, data) => {');
 const addEnd = uploadView.indexOf('send: (e, data) => {', addStart);
 const addBlock = uploadView.slice(addStart, addEnd);
 assert(!addBlock.includes('window.optimizeUpload'));
-assert(addBlock.includes('loadImage(file'));
+assert(addBlock.includes('data.showPreview ='));
+assert(addBlock.includes('requestUpload(data)'));
+assert(addBlock.includes('data.from === \'paste\''));
 assert(uploadView.includes('Object.values(queue).forEach(requestUpload)'));
-console.log('Upload optimizer: bounded pool, reuse, cancellation, fallback, thresholds, recycling and preview reuse passed');
+console.log('Upload optimizer: bounded pool, resize cap, cancellation, fallback, size thresholds and recycling passed');

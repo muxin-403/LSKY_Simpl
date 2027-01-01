@@ -141,7 +141,7 @@ RUN printf '%s\n' \
         'ac80d670bec46f56cdf9a4bdaba53ef1  ./config/convention.php' \
         'c3d84e42370fea86239a8a076492a215  ./routes/web.php' \
         'c1ab546f3e7f5237c1d45435171858ce  ./routes/auth.php' \
-        'aeb232c68ac95b1e4cb296fd8765a539  ./app/Services/ImageService.php' \
+        'c7726cd019ffd06ef08a13786d0181f8  ./app/Services/ImageService.php' \
     | md5sum -c -
 
 # 有意偏离上游的另一个文件：composer.lock。
@@ -184,7 +184,7 @@ RUN php -r "file_exists('.env') || copy('.env.example', '.env');" \
 RUN printf '%s\n' \
         '5cf4921912df67a6de657dee02284e65  ./public/js/context-js/context-js.js' \
         '5cf4921912df67a6de657dee02284e65  ./resources/js/context-js.js' \
-        'baec95eeacfcb2148b1baba5f04c8306  ./resources/views/user/images.blade.php' \
+        '0eb150c44f2162b22c6a1ce6ef5d60e9  ./resources/views/user/images.blade.php' \
     | md5sum -c - \
     && grep -q "assetVersion('js/context-js/context-js.js')" ./resources/views/user/images.blade.php \
     && grep -q 'isIOSWebKit' ./public/js/context-js/context-js.js \
@@ -256,7 +256,7 @@ RUN APP_SRC_MD5=$(LC_ALL=C find app config routes lang -type f -print0 2>/dev/nu
         "fork_sha=${FORK_SHA}" \
         "lsky_commit=${LSKY_COMMIT}" \
         "context_js_md5=5cf4921912df67a6de657dee02284e65" \
-        "images_blade_md5=baec95eeacfcb2148b1baba5f04c8306" \
+        "images_blade_md5=0eb150c44f2162b22c6a1ce6ef5d60e9" \
         "app_src_md5=${APP_SRC_MD5}" \
         "app_js_md5=${APP_JS_MD5}" \
         "app_css_md5=${APP_CSS_MD5}" \
@@ -321,10 +321,18 @@ RUN curl -fsSL -o /usr/local/bin/install-php-extensions \
 # redis 6.4.0 新增 phpser 配置项，安装器 2.12.0 会把 lz4 的回答传给 phpser。
 # 固定使用已验证的 6.3.0，扩展安装失败时直接终止本层构建。
 RUN apt-get update && \
-    apt-get install -y gettext nginx supervisor curl gzip openssl && \
+    apt-get install -y gettext nginx supervisor curl gzip openssl libvips-tools && \
     apt-get clean && rm -rf /var/cache/apt/* && rm -rf /var/lib/apt/lists/* && rm -rf /tmp/*  && \
     chmod +x /usr/local/bin/install-php-extensions && \
     install-php-extensions imagick bcmath pdo_mysql pdo_pgsql redis-6.3.0 ftp
+
+# 缩略图首选的 libvips（Sharp 的底层引擎）必须真的能读图并输出 WebP。
+RUN set -e; \
+    printf 'P3\n2 2\n255\n255 0 0 0 255 0 0 0 255 255 255 255\n' > /tmp/lsky-vips-smoke.ppm; \
+    vipsthumbnail '--size=400x400>' --rotate '--output=/tmp/lsky-vips-smoke.webp[Q=80,strip]' /tmp/lsky-vips-smoke.ppm; \
+    php -r '$i = getimagesize("/tmp/lsky-vips-smoke.webp"); if (!is_array($i) || $i[2] !== IMAGETYPE_WEBP || $i[0] > 400 || $i[1] > 400) { exit(1); }'; \
+    php -r 'if (!in_array("WEBP", array_map("strtoupper", Imagick::queryFormats("WEBP")))) { exit(1); }'; \
+    rm -f /tmp/lsky-vips-smoke.ppm /tmp/lsky-vips-smoke.webp
 
 RUN set -e; \
     { \

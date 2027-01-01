@@ -35,7 +35,6 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
-use Intervention\Image\Facades\Image as InterventionImage;
 use League\Flysystem\Filesystem;
 use League\Flysystem\FilesystemAdapter;
 use League\Flysystem\FilesystemException;
@@ -542,9 +541,9 @@ class ImageService
     /**
      * 生成缩略图，缩略图目录必须在 public 目录下，且该目录必须存在
      *
-     * @param mixed $image 图片数据
+     * @param Image $image 图片记录
      * @param mixed $data 物理图片数据
-     * @param int $max 最大宽高
+     * @param int $max 兼容旧调用；当前缩略图固定为 400px 内
      * @param bool $force 是否强制覆盖
      * @return void
      */
@@ -556,40 +555,51 @@ class ImageService
         $pathname = public_path($relativePath);
 
         if (! file_exists($pathname) || $force) {
+            $temporarySource = null;
+
             try {
-                // 创建文件夹
-                if (! is_dir(dirname($pathname))) {
-                    @mkdir(dirname($pathname));
+                if (is_string($data) && is_file($data)) {
+                    $sourcePath = $data;
+                } elseif (is_object($data) && method_exists($data, 'getRealPath')) {
+                    $sourcePath = $data->getRealPath();
+                } elseif (is_string($data)) {
+                    $temporarySource = tempnam(sys_get_temp_dir(), 'lsky-thumb-source-');
+                    if ($temporarySource === false || file_put_contents($temporarySource, $data) === false) {
+                        throw new \RuntimeException('无法创建缩略图源文件');
+                    }
+                    $sourcePath = $temporarySource;
+                } else {
+                    throw new \RuntimeException('无法读取缩略图源文件');
                 }
 
-                // 生成缩略图（原图缩放后统一编码为 png）
-                @ini_set('memory_limit', '512M');
-
-                $img = InterventionImage::make($data);
-
-                $width = $w = $image->width;
-                $height = $h = $image->height;
-
-                if ($w > $max && $h > $max) {
-                    $scale = min($max / $w, $max / $h);
-                    $width  = (int)($w * $scale);
-                    $height = (int)($h * $scale);
-                }
-
-                $img->fit($width, $height, fn($constraint) => $constraint->upsize())->encode('png', 60)->save($pathname);
-                $img->destroy();
-
-                if ($object !== null) {
-                    app(ImageObjectService::class)->setThumbnail($object, $relativePath, true);
+                if (app(ThumbnailService::class)->generate($sourcePath, $relativePath)) {
+                    if ($object !== null) {
+                        app(ImageObjectService::class)->setThumbnail($object, $relativePath, true);
+                    } else {
+                        $legacyPath = trim((string) config('app.thumbnail_path'), '/').'/'.$image->md5.'.png';
+                        if ($legacyPath !== $relativePath) {
+                            @unlink(public_path($legacyPath));
+                        }
+                    }
+                } elseif ($object !== null) {
+                    app(ImageObjectService::class)->setThumbnail($object, null, false);
                 }
             } catch (\Throwable $e) {
-                if ($object !== null && ! is_file($pathname)) {
+                if ($object !== null) {
                     app(ImageObjectService::class)->setThumbnail($object, null, false);
                 }
                 Utils::e($e, '生成缩略图时出现异常');
+            } finally {
+                if ($temporarySource !== null && is_file($temporarySource)) {
+                    @unlink($temporarySource);
+                }
             }
-        } elseif ($object !== null && ! $object->thumbnail_available) {
-            app(ImageObjectService::class)->setThumbnail($object, $relativePath, true);
+        } elseif ($object !== null) {
+            if (! $object->thumbnail_available || $object->thumbnail_path !== $relativePath) {
+                if (is_file($pathname)) {
+                    app(ImageObjectService::class)->setThumbnail($object, $relativePath, true);
+                }
+            }
         }
     }
 

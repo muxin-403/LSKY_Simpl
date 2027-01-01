@@ -670,7 +670,7 @@
                  角标一旦接住点击，DragSelect 的选中与「点开预览」都会被抢掉。
                  （这里别写尖括号标签名：这段模板会被静态测试当纯文本取出来渲染。）--}}
             <div class="image-tags pointer-events-none absolute left-0 right-0 bottom-0 z-[1] flex flex-wrap items-end gap-1 p-2">__tags__</div>
-            <img alt="__name__" data-original="__url__" src="__thumb_url__" width="__width__" height="__height__">
+            <img alt="__name__" data-original="__url__" src="__thumb_url__" width="__width__" height="__height__" loading="lazy" decoding="async">
         </a>
     </script>
 
@@ -954,7 +954,7 @@
         <script src="{{ asset('js/viewer-js/viewer.min.js') }}"></script>
         <script src="{{ asset('js/cropper-js/cropper.min.js') }}?v={{ \App\Utils::assetVersion('js/cropper-js/cropper.min.js') }}"></script>
         <script src="{{ asset('js/dragselect/ds.min.js') }}"></script>
-        <script src="{{ asset('js/upload-optimizer.js') }}" data-worker-url="{{ asset('js/webp/webp-worker.js') }}" data-suffixes="{{ implode(',', $_group->configs->get(\App\Enums\GroupConfigKey::AcceptedFileSuffixes)) }}"></script>
+        <script src="{{ asset('js/upload-optimizer.js') }}?v={{ \App\Utils::assetVersion('js/upload-optimizer.js') }}" data-worker-url="{{ asset('js/webp/webp-worker.js') }}?v={{ \App\Utils::assetVersion('js/webp/webp-worker.js') }}" data-suffixes="{{ implode(',', $_group->configs->get(\App\Enums\GroupConfigKey::AcceptedFileSuffixes)) }}" data-max-edge="2560"></script>
         {{-- fork 补丁：加版本串，避免 iOS/Safari 的启发式缓存把旧版 context-js.js 一直喂给老用户 --}}
         <script src="{{ asset('js/context-js/context-js.js') }}?v={{ \App\Utils::assetVersion('js/context-js/context-js.js') }}"></script>
         <script src="{{ asset('js/clipboard/index.browser.js') }}"></script>
@@ -1721,8 +1721,15 @@
                             return;
                         }
                         const file = new File([blob], name, { type: mime });
+                        let keepOriginal = false;
+                        try {
+                            keepOriginal = localStorage.getItem('lsky_keep_original_resolution') === '1';
+                        } catch (error) {}
                         const result = window.optimizeUpload
-                            ? await window.optimizeUpload(file, { canvas }).catch(() => file)
+                            ? await window.optimizeUpload(file, {
+                                canvas,
+                                maxEdge: keepOriginal ? null : 2560,
+                            }).catch(() => file)
                             : file;
                         if (current === selection) upload(result);
                     };
