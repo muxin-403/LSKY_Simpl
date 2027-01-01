@@ -6,6 +6,9 @@
 - 仓库：`D:\Work\Lsky\LSKY_Simpl`
 - 分支：`master`
 - 远端：`https://github.com/muxin-403/LSKY_Simpl.git`
+- 功能提交：`87c70c58 feat(upload): auto-compress and add WebP thumbnails`
+- CI：GitHub Actions run `53179742165`，成功，耗时 1m49s
+- 镜像：GHCR `sha-87c70c5` 与 `latest` 已推送
 - 本次主题：借鉴 Nodeimage 的上传与缩略图链路，完成 P0/P1。
 
 ## 已实现
@@ -58,12 +61,12 @@
 - `node --check` 检查两份优化器和 Worker。
 - `git diff --check`
 
-当前 Windows 环境没有 PHP/Docker，因此未在本机执行真实镜像构建、PHPUnit 或 `vipsthumbnail` 运行冒烟；Dockerfile 已内置构建期自证，最终以 GitHub Actions 结果为准。仓库部分旧 UI 测试存在既有的 Windows `D:\D:\...` 路径问题，不属于本次回归。
+当前 Windows 环境没有 PHP/Docker，因此功能开发阶段未在本机执行真实镜像构建或 PHPUnit。GitHub Actions `53179742165` 已成功完成真实镜像构建、PHP 可运行检查、关键扩展检查、libvips/Imagick WebP 构建期自证、离线 tar.gz 导出和 GHCR 推送。仓库部分旧 UI 测试存在既有的 Windows `D:\D:\...` 路径问题，不属于本次回归。
 
 ## 发布步骤
 
-1. 推送 `master` 后等待 `.github/workflows/docker-amd64.yaml` 完成，并确认 GHCR 的 `sha-<short>` 与 `latest` 更新。
-2. 部署新镜像并验证新上传图片的 `thumbnail_url` 返回 `Content-Type: image/webp`，且带 `Cache-Control: public, max-age=31536000, immutable`。
+1. 部署 GHCR `ghcr.io/muxin-403/lsky_simpl:sha-87c70c5`（或确认后的 `latest`）。
+2. 验证新上传图片的 `thumbnail_url` 返回 `Content-Type: image/webp`，且带 `Cache-Control: public, max-age=31536000, immutable`。
 3. 低峰运行历史缩略图升级：
 
    ```bash
@@ -81,5 +84,5 @@
 
 ## 未完成事项
 
-- 等待 GitHub Actions 构建结果；若失败，优先检查 `libvips-tools` 安装、构建期 WebP 冒烟、Dockerfile MD5 固定值和 Node 测试步骤。
-- 部署后执行一次历史缩略图回填，并观察 PHP worker、libvips 子进程、磁盘和错误日志。
+- 尚未部署到线上，也尚未执行历史缩略图回填。
+- 部署后需要执行一次 `lsky:thumbnails --chunk=100`，并观察 PHP worker、libvips 子进程、磁盘和错误日志。
